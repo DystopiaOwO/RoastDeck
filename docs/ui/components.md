@@ -48,7 +48,8 @@ localization.
 ### `ArtisanMetric`
 
 - Purpose: display one high-priority numeric/temperature reading.
-- Props: `label`, `value`, optional `unit`, optional `trend`, `modifier`.
+- Props: `label`, `value`, optional `unit`, optional `detail` / `trend`,
+  `modifier`.
 - Variants/states: normal, unavailable, error-detail supplied by caller;
   Light/Dark.
 - Forbidden: encoding BT/ET meaning in the component; using color as the only
@@ -86,8 +87,9 @@ localization.
 
 - Purpose: show one paired device's identity, address, status, and optional
   connection actions.
-- Props: `name`, `address`, `status`, optional connect/disconnect callbacks and
-  caller-provided `connectLabel` / `disconnectLabel`.
+- Props: `name`, `address`, `status`, optional connect/disconnect/reconnect
+  callbacks and caller-provided `connectLabel` / `disconnectLabel` /
+  `reconnectLabel`.
 - Variants/states: idle, connected, unavailable, action-disabled; Light/Dark.
 - Forbidden: embedding profile matching, Bluetooth permission checks, or socket
   operations inside the component.

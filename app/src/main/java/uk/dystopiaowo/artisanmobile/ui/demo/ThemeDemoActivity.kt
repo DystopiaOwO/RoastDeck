@@ -119,10 +119,11 @@ private fun ThemeDemoScreen(
                 ArtisanDeviceRow(
                     name = "OLOMO_示範",
                     address = "00:00:00:00:00:00",
-                    status = "等待操作",
-                    connectLabel = "連線",
-                    disconnectLabel = "中斷",
-                )
+                status = "等待操作",
+                connectLabel = "連線",
+                disconnectLabel = "中斷",
+                reconnectLabel = "重新連線",
+            )
                 Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
                 ArtisanProfileRow(
                     displayName = "OLOMO Artisan",
