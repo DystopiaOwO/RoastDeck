@@ -2,9 +2,28 @@
 
 Android 行動版咖啡烘焙監控 App。目標不是綁定單一烘豆機或公板，而是建立可擴充的裝置架構，讓不同設備透過各自的 Device Profile / Driver 接入。
 
-目前第一個實作與驗證的裝置是 **OLOMO Artisan 公板**，用來完成 v0.1 的 Bluetooth Classic / SPP + Modbus RTU PoC。
+目前第一個實作與驗證的裝置是 **OLOMO Artisan 公板**。OLOMO 同時是 App 在「尚未載入任何其他設定檔」時的內建預設 Profile。
 
 > 專案目前處於 **v0.1 PoC**。先用 OLOMO 驗證完整通訊鏈，但核心層不得寫死 OLOMO。
+
+## Profile 行為
+
+App 維護一個目前啟用的 `activeProfile`：
+
+```text
+第一次啟動
+→ 預設載入內建 OLOMO Profile
+
+之後載入新的機器 Profile
+→ 新 Profile 立即成為 activeProfile
+→ 保存為新的預設
+
+下次啟動
+→ 優先還原上次使用的 Profile
+→ 若該 Profile 無效或不存在，再 fallback 到 OLOMO
+```
+
+搜尋裝置時，不是永遠搜尋 `OLOMO_*`；而是由目前 `activeProfile` 決定搜尋方式、Transport 與 matcher。
 
 ## 目標架構
 
@@ -13,6 +32,7 @@ Android 手機 / 平板
     │
     ├─ Mobile UI
     ├─ Roast / Device Session
+    ├─ Profile Registry / Active Profile Store
     ├─ Roaster Device Driver
     ├─ Protocol Client
     └─ Transport
@@ -21,14 +41,14 @@ Android 手機 / 平板
 第一條實作路徑：
 
 ```text
-OLOMO Device Profile / Driver
+內建 OLOMO Profile
     ↓
 Modbus RTU Client
     ↓
 Bluetooth RFCOMM Transport
 ```
 
-未來可以加入其他 Bluetooth、BLE、USB Serial、TCP / WebSocket 或不同協議設備，而不需要重寫 UI、Roast Engine 或既有 protocol parser。
+未來可以載入其他 Bluetooth、BLE、USB Serial、TCP / WebSocket 或不同協議設備的 Profile，而不需要重寫 UI、Roast Engine 或既有 protocol parser。
 
 詳細分層見 [`docs/DEVICE_ARCHITECTURE.md`](docs/DEVICE_ARCHITECTURE.md)。
 
@@ -37,14 +57,16 @@ Bluetooth RFCOMM Transport
 v0.1 只完成第一個可驗收 end-to-end path：
 
 ```text
-Android → Bluetooth Classic SPP → Modbus RTU → OLOMO Profile → 兩路溫度
+Android → OLOMO Profile → Bluetooth Classic SPP → Modbus RTU → 兩路溫度
 ```
 
 預計完成：
 
-- 列出已配對的 Bluetooth 裝置，不以 `OLOMO_*` 做全域硬性篩選
-- Device Profile 基礎結構
-- 可依裝置名稱自動建議 OLOMO Profile
+- Android 專案骨架與 Bluetooth 權限
+- Device Profile 基礎資料模型
+- 內建 OLOMO Profile 作為 factory default
+- 保存 / 還原 `activeProfileId` 的基礎狀態管理
+- 搜尋流程由 active Profile 的 discovery 設定決定
 - RFCOMM / SPP 連線、斷線與重連
 - 通用 Modbus RTU Function Code 03 client
 - Modbus CRC16 與完整 response validation
@@ -55,6 +77,7 @@ Android → Bluetooth Classic SPP → Modbus RTU → OLOMO Profile → 兩路溫
 
 v0.1 **不做**：
 
+- 完整的外部 Profile 匯入 UI
 - 第二種實機裝置 Driver
 - 完整烘焙曲線
 - RoR 曲線
@@ -70,7 +93,7 @@ v0.1 **不做**：
 
 設備專屬資訊只能放在對應 Profile / Driver，例如：
 
-- 裝置名稱 matcher
+- 裝置搜尋 / matcher
 - Transport 類型
 - Protocol 類型
 - Slave / Register
@@ -86,6 +109,7 @@ v0.1 **不做**：
 
 | 項目 | 設定 |
 | --- | --- |
+| Role | 內建 factory default Profile |
 | Device matcher | 名稱 prefix `OLOMO_` |
 | Wireless | Bluetooth，Windows 配對後建立 COM Port |
 | Pairing PIN | `1234` |
@@ -115,7 +139,7 @@ v0.1 milestone：**Device Framework + OLOMO Bluetooth/Modbus PoC**
 
 目前任務：
 
-1. `ART-1` — Android 專案骨架、Bluetooth 權限與 Device Profile 基礎
+1. `ART-1` — Android 專案骨架、Bluetooth 權限、Device Profile / activeProfile 基礎
 2. `ART-2` — Bluetooth Classic SPP transport
 3. `ART-3` — 通用 Modbus RTU FC03 與 CRC16
 4. `ART-4` — Device Profile / Driver 串接與 OLOMO 雙通道輪詢
@@ -134,7 +158,7 @@ v0.1 milestone：**Device Framework + OLOMO Bluetooth/Modbus PoC**
 
 ## 文件
 
-- [`docs/DEVICE_ARCHITECTURE.md`](docs/DEVICE_ARCHITECTURE.md) — 通用裝置分層與擴充原則
+- [`docs/DEVICE_ARCHITECTURE.md`](docs/DEVICE_ARCHITECTURE.md) — 通用裝置分層、Profile 啟用與擴充原則
 - [`docs/devices/OLOMO.md`](docs/devices/OLOMO.md) — 第一個 OLOMO Device Profile 規格
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — GitHub + Linear 開發流程
 - [`AGENTS.md`](AGENTS.md) — Codex / coding agent 執行規則
