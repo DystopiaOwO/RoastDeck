@@ -16,7 +16,7 @@ import uk.dystopiaowo.artisanmobile.protocol.ModbusTimeoutException
 class BluetoothSppModbusExchange @JvmOverloads constructor(
     private val transport: BluetoothClassicSppTransport,
     private val readExecutor: ExecutorService = Executors.newSingleThreadExecutor(),
-) : ModbusRtuExchange {
+) : ModbusRtuExchange, AutoCloseable {
     override fun exchange(request: ByteArray, timeoutMs: Long): ByteArray {
         require(request.size >= 6) { "Modbus request is missing the FC03 header" }
         require((request[1].toInt() and 0xFF) == 0x03) { "Only FC03 is supported by this exchange" }
@@ -80,5 +80,9 @@ class BluetoothSppModbusExchange @JvmOverloads constructor(
             }
         }
         return result
+    }
+
+    override fun close() {
+        readExecutor.shutdownNow()
     }
 }
