@@ -4,137 +4,182 @@
 
 ## 1. 任務來源
 
-開發工作以 Linear `Artisan Mobile` Team 的 `ART-*` Issue 為準。
+開發工作以 Linear `Artisan Mobile` Team / Project 的 `ART-*` Issue 為準。
 
 開始任務前：
 
 1. 讀取指定 Linear Issue 的完整內容與驗收條件
 2. 檢查 blocker / dependency
 3. 讀取本 repository 的 `README.md`
-4. 讀取 `docs/DEVICE_ARCHITECTURE.md`
-5. 讀取與該裝置相關的 `docs/devices/*.md`
-6. 只處理該 Issue scope
+4. 讀取 `docs/ROADMAP.md`
+5. 讀取 `docs/DEVICE_ARCHITECTURE.md`
+6. 讀取與該裝置相關的 `docs/devices/*.md`
+7. 只處理該 Issue scope
 
 如果 Issue 與文件有衝突，先指出衝突，不要自行擴張需求。
 
 ## 2. Git Workflow
 
 - 一個 `ART-*` Issue 對應一個主要 branch / PR
-- branch 必須保留 Linear identifier，例如 `art-1`
+- branch 必須保留 Linear identifier，例如 `art-9`
 - 不在 `main` 直接進行功能開發
 - PR 必須關聯對應 Linear Issue
 - 不把無關 refactor 或新功能混進同一 PR
+- 完成目前 Issue 後停止，不自行開始下一個 Linear Issue
 
-## 3. v0.1 技術邊界
+## 3. 版本邊界
 
-v0.1 使用 OLOMO 完成第一條實機路徑，但 App 核心不得綁定 OLOMO：
+### v0.1
+
+v0.1 使用 OLOMO 完成第一條設備實機路徑，但 App 核心不得綁定 OLOMO：
 
 ```text
-Android
+Device Profile
   ↓
-activeProfile = OLOMO（首次啟動）
+Device Driver
   ↓
 Bluetooth RFCOMM Transport
   ↓
 Modbus RTU Client
   ↓
-OLOMO Device Driver
-  ↓
-兩路溫度
+Temperature Samples
 ```
 
-未經新的 Linear Issue 明確要求，不得自行加入：
+`ART-1` ～ `ART-8` 屬於 v0.1 範圍。
 
-- Firebase
-- Analytics
-- 雲端同步
-- 帳號系統
-- INTERNET permission
-- Wi-Fi / BLE bridge
-- ESP32 / Raspberry Pi
-- PID 或設備控制
-- 完整 Artisan 相容層
-- 完整 chart / RoR / event system
-- 第二種實機 Device Driver
-- 完整外部 Profile 匯入 UI
+### v0.2
 
-## 4. Device Architecture
+v0.2 建立與設備解耦的烘焙核心：
+
+```text
+Standardized Sample Stream
+  ↓
+Roast Session Core
+  ├─ Live Chart
+  ├─ RoR Engine
+  ├─ Roast Events
+  └─ Persistence / History
+```
+
+`ART-9` ～ `ART-15` 屬於 v0.2 範圍。
+
+Roast Session / RoR / Event / History 不得直接依賴 OLOMO、Bluetooth、Modbus 或 register。
+
+## 4. Device Profile / Discovery 規則
 
 必須遵守 `docs/DEVICE_ARCHITECTURE.md`。
 
 核心原則：
 
 - OLOMO 是沒有既存設定時的 factory default Profile
-- App 必須維護 `activeProfile`
+- App 維護 `activeProfile`
 - 第一次啟動時 `activeProfile = OLOMO`
-- 日後載入新的 Device Profile 時，新 Profile 立即成為 `activeProfile`
-- `activeProfileId` 必須持久化，下次啟動優先還原上次使用的 Profile
-- 若持久化 Profile 不存在或無效，才 fallback 到 OLOMO
+- 載入新的 Device Profile 時，新 Profile 立即成為 `activeProfile`
+- `activeProfileId` 必須持久化，下次啟動優先還原上次 Profile
+- persisted Profile 不存在 / 無效時才 fallback OLOMO
 - 搜尋裝置由目前 `activeProfile` 的 transport / discovery matcher 決定
 - 不得把 `OLOMO_*` 寫成整個 App 的全域 Bluetooth 篩選條件
 - Transport 不理解裝置廠牌、register、BT / ET 或 scale
 - Protocol client 不理解裝置語意
-- 裝置專屬的 Slave / Register / scale / polling 放在 Device Profile / Driver
+- 裝置專屬 Slave / Register / scale / polling 放在 Device Profile / Driver
 - 新增其他設備時，原則上不應修改既有 Bluetooth transport 或 Modbus parser
-
-建議分層：
-
-```text
-UI
- ↓
-ViewModel
- ↓
-Roast / Device Session
- ↓
-Profile Registry / Active Profile Store
- ↓
-Roaster Device Driver
- ↓
-Protocol Client
- ↓
-Transport
-```
 
 不得建立整個 App 都依賴的 `OlomoRepository` 類型架構。
 
-## 5. 不要猜設備協議
+## 5. OLOMO Protocol
 
 OLOMO 已知規格以 `docs/devices/OLOMO.md` 為準。
 
 特別注意：
 
-- Bluetooth Classic / SPP 是目前最合理的 OLOMO transport 判斷，但仍需要 Android 實機確認
-- 不要硬編碼非必要 UUID fallback
-- 不要假定 OLOMO Slave 1 / Slave 2 已知對應 BT / ET
-- OLOMO `0.1` scale 需要實機驗證
-- OLOMO polling v0.1 先維持 `3000 ms`
+- Bluetooth Classic / SPP 仍需以 `ART-8` 實機確認
+- 不要硬編碼未驗證的 UUID fallback
+- 不要先假定 Slave 1 / Slave 2 對應 BT / ET
+- `0.1` scale 在 Protocol Freeze 前仍視為待驗證
+- polling v0.1 先維持 `3000 ms`
 
 如果實機行為與文件不同：
 
 1. 保存 TX / RX HEX 與 error
 2. 描述差異
 3. 不用猜測方式把它「修到能跑」
-4. 回報需要更新 device profile / protocol assumption 的地方
+4. 回報需要更新 Device Profile / protocol assumption 的地方
 
-## 6. Android
+## 6. Roast Session Core
+
+自 `ART-9` 起必須維持 domain boundary。
+
+Roast Session 只能消費標準化 sample，例如概念上：
+
+```text
+RoastSample
+├─ timestamp
+├─ elapsed time
+├─ channel readings
+└─ source/profile metadata
+```
+
+Roast Session 不應：
+
+- 直接開 Bluetooth socket
+- 直接送 Modbus request
+- 知道 OLOMO register
+- 依賴 chart library
+- 依賴 Room / SQLite implementation
+
+單一 channel 缺值 / error 不應直接終止整個 Session。
+
+## 7. RoR
+
+`ART-11` 的 RoR engine 必須獨立於 UI / Device Driver。
+
+- 使用實際 timestamp 計算 °C/min
+- smoothing / window / span 集中配置
+- 資料不足時回傳 unavailable / warm-up，不製造假值
+- 對重複 timestamp、out-of-order、missing sample 有明確規則
+- 不宣稱與 Artisan filter 完全一致，除非已有可驗證依據
+
+## 8. Roast Events
+
+`ART-12` 的 Event core 與 chart library 分離。
+
+至少支援：
+
+- Charge
+- Turning Point
+- Dry End
+- First Crack Start / End
+- Second Crack Start / End
+- Drop
+- Custom Event
+
+事件與 sample 使用同一 Session timebase。
+
+## 9. Persistence / History
+
+`ART-13` 之後：
+
+- Persistence API 與 Room / SQLite 等 implementation 分離
+- Session schema 需版本化 / 可 migration
+- 歷史 Session 必須保存足夠的 Profile / channel snapshot
+- 即使目前 Registry 已沒有原 Profile，也應能顯示舊紀錄
+- active Profile 切換不得改變既有歷史 Session metadata
+
+## 10. Android
 
 - Kotlin
 - `minSdk 26`
 - target / compile SDK 使用專案當下可用穩定版本
-- UI 可使用 Jetpack Compose
+- Jetpack Compose
 - Android 12+ 正確處理 Bluetooth runtime permission
 - 不要求未使用的 permission
-- 不因 Compose recomposition 或 rotation 建立重複 Bluetooth socket
+- 不因 Compose recomposition 或 rotation 建立重複 Bluetooth socket / Session
 - blocking I/O 不得跑在 main thread
-- `activeProfileId` 的持久化可使用輕量本機設定儲存，例如 DataStore；不要為此加入資料庫或雲端
+- `activeProfileId` 使用輕量本機設定儲存即可，不為此加入資料庫或雲端
 
-v0.1 只需完成 active-profile 狀態與 OLOMO factory default；不需要提前製作完整 Profile 檔案匯入介面。
+## 11. Modbus
 
-## 7. Modbus
-
-v0.1 不需要大型 Modbus framework。
-
-Modbus client 必須是通用層，至少支援：
+Modbus client 必須保持通用，至少支援：
 
 - FC03 Read Holding Registers
 - CRC16
@@ -149,50 +194,62 @@ CRC 在 production code 必須實際計算，不可 hard-code request CRC。
 
 不要把 OLOMO register 或 scale 寫入通用 Modbus parser。
 
-## 8. Tests
+## 12. Tests
 
 只要能在無真機情況測試，就必須提供 unit test。
 
-尤其 Modbus：
+依 Issue 範圍至少涵蓋相關部分：
 
-- CRC known vectors
-- request encoder
-- valid response
-- wrong CRC
-- wrong slave
-- wrong function
-- short/incomplete response
-- exception response
-- UInt16 boundary values
-
-Profile / active-profile 邏輯若為純函式，也應測：
-
-- 無既存設定時 fallback OLOMO
-- 有有效 persisted profile 時優先使用 persisted profile
-- 載入 / 切換新 Profile 後 activeProfile 更新
-- persisted profile 無效時 fallback OLOMO
+- Profile schema / parser / validation / fallback
+- Modbus CRC / request / response / error cases
+- Roast Session lifecycle / timebase / missing channel
+- RoR deterministic output / edge cases
+- Roast Event CRUD / duplicate rules
+- persistence serialization / migration
+- ViewModel 的 loading / empty / error state
 
 不要用 mock 掩蓋 protocol parser 的真實 byte behavior。
 
-## 9. Debugability
+## 13. Debugability
 
-v0.1 的 Debug 資訊是功能的一部分，不是臨時程式碼。
+Debug 資訊是功能的一部分，不是臨時程式碼。
 
-需要能取得：
+設備層至少要能取得：
 
 - active device profile
 - connection state
 - device name / MAC
-- last TX HEX
-- last RX HEX
+- last TX / RX HEX
 - response latency
 - CRC result
 - parsed raw value
 - last error
 
-不要在完成 UI 時把這些資訊刪掉。
+進入 Roast Session 後，還需要可觀察：
 
-## 10. 完成任務時
+- session state
+- elapsed time
+- latest normalized sample
+- sample / channel error state
+- RoR availability / output
+- event timeline
+
+## 14. Scope Control
+
+沒有對應 Linear Issue 前，不自行加入：
+
+- Firebase / Analytics
+- 雲端同步 / 帳號系統
+- 第二種實機 Device Driver
+- 背景曲線 comparison
+- CSV / Artisan import-export
+- 豆單 / 庫存系統
+- 火力 / 風門 / 轉速寫入
+- PID / 自動控制
+
+設備控制只能在 write protocol / register map 有可靠依據後另外規劃。
+
+## 15. 完成任務時
 
 完成 Linear Issue 後，回報至少包含：
 
