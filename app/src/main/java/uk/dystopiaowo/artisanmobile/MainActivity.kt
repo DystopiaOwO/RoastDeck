@@ -7,7 +7,11 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import uk.dystopiaowo.artisanmobile.domain.OlomoDevice
+import uk.dystopiaowo.artisanmobile.domain.BluetoothDeviceInfo
+import uk.dystopiaowo.artisanmobile.profile.ActiveProfileManager
+import uk.dystopiaowo.artisanmobile.profile.DeviceProfile
+import uk.dystopiaowo.artisanmobile.profile.DeviceProfileRegistry
+import uk.dystopiaowo.artisanmobile.profile.SharedPreferencesActiveProfileIdStore
 import uk.dystopiaowo.artisanmobile.transport.AndroidBluetoothDeviceRepository
 import uk.dystopiaowo.artisanmobile.transport.BluetoothAccessException
 import uk.dystopiaowo.artisanmobile.transport.BluetoothDeviceRepository
@@ -16,6 +20,8 @@ import uk.dystopiaowo.artisanmobile.transport.BluetoothPermissionController
 class MainActivity : Activity() {
     private lateinit var permissionController: BluetoothPermissionController
     private lateinit var deviceRepository: BluetoothDeviceRepository
+    private lateinit var activeProfileManager: ActiveProfileManager
+    private lateinit var activeProfile: DeviceProfile
     private lateinit var statusView: TextView
     private lateinit var deviceList: LinearLayout
     private lateinit var permissionButton: Button
@@ -23,6 +29,11 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         permissionController = BluetoothPermissionController(this)
+        activeProfileManager = ActiveProfileManager(
+            DeviceProfileRegistry(),
+            SharedPreferencesActiveProfileIdStore(this),
+        )
+        activeProfile = activeProfileManager.activeProfile()
         deviceRepository = AndroidBluetoothDeviceRepository(this, permissionController)
         setContentView(buildContentView())
         renderPermissionState()
@@ -46,7 +57,7 @@ class MainActivity : Activity() {
             textSize = 28f
         })
         content.addView(TextView(this).apply {
-            text = "OLOMO Bluetooth Classic 連線"
+            text = "目前 Profile：${activeProfile.displayName}"
             textSize = 16f
         })
 
@@ -68,7 +79,7 @@ class MainActivity : Activity() {
         })
 
         content.addView(TextView(this).apply {
-            text = "已配對的 OLOMO_ 裝置"
+            text = "符合目前 Profile 的已配對裝置"
             textSize = 20f
             setPadding(0, 24, 0, 8)
         })
@@ -109,7 +120,7 @@ class MainActivity : Activity() {
 
     private fun refreshDevices() {
         try {
-            showDevices(deviceRepository.listPairedOlomoDevices())
+            showDevices(deviceRepository.listPairedDevices(activeProfile))
             statusView.text = "Bluetooth 權限已取得"
         } catch (error: BluetoothAccessException) {
             showDevices(emptyList())
@@ -117,15 +128,15 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showDevices(devices: List<OlomoDevice>) {
+    private fun showDevices(devices: List<BluetoothDeviceInfo>) {
         deviceList.removeAllViews()
         if (devices.isEmpty()) {
-            deviceList.addView(TextView(this).apply { text = "目前沒有已配對的 OLOMO_ 裝置" })
+            deviceList.addView(TextView(this).apply { text = "目前沒有符合 Profile 的已配對裝置" })
             return
         }
         devices.forEach { device ->
             deviceList.addView(TextView(this).apply {
-                text = device.name
+                text = "${device.name}\n${device.address}"
                 textSize = 18f
                 setPadding(0, 12, 0, 12)
             })

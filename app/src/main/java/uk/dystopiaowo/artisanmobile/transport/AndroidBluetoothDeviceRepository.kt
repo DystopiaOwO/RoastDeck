@@ -3,7 +3,9 @@ package uk.dystopiaowo.artisanmobile.transport
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Context
-import uk.dystopiaowo.artisanmobile.domain.OlomoDevice
+import uk.dystopiaowo.artisanmobile.domain.BluetoothDeviceInfo
+import uk.dystopiaowo.artisanmobile.profile.DeviceProfile
+import uk.dystopiaowo.artisanmobile.profile.TransportKind
 
 class AndroidBluetoothDeviceRepository(
     context: Context,
@@ -12,20 +14,24 @@ class AndroidBluetoothDeviceRepository(
     private val adapter: BluetoothAdapter? =
         (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
 
-    override fun listPairedOlomoDevices() = try {
+    override fun listPairedDevices(profile: DeviceProfile): List<BluetoothDeviceInfo> = try {
+        if (profile.transport.kind != TransportKind.BLUETOOTH_CLASSIC_SPP) {
+            throw BluetoothAccessException(BluetoothAccessException.Reason.UNSUPPORTED_TRANSPORT)
+        }
         if (adapter == null) {
             throw BluetoothAccessException(BluetoothAccessException.Reason.BLUETOOTH_UNAVAILABLE)
         }
         if (!permissionController.hasConnectPermission()) {
             throw BluetoothAccessException(BluetoothAccessException.Reason.CONNECT_PERMISSION_MISSING)
         }
-        OlomoDeviceFilter.filter(
+        BluetoothDeviceFilter.filter(
             adapter.bondedDevices.map { device ->
-                OlomoDevice(
+                BluetoothDeviceInfo(
                     name = device.name.orEmpty(),
                     address = device.address,
                 )
-            }
+            },
+            profile.discovery,
         )
     } catch (error: BluetoothAccessException) {
         throw error

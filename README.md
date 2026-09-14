@@ -165,4 +165,4 @@ v0.1 milestone：**Device Framework + OLOMO Bluetooth/Modbus PoC**
 
 ## 狀態
 
-ART-1 已完成 Android 專案骨架、Bluetooth 權限流程、已配對 `OLOMO_*` 裝置清單，以及 UI 與 Bluetooth transport 的分層。
+ART-1 已完成 Android 專案骨架、Bluetooth 權限流程、Device Profile Registry、`activeProfileId` 持久化，以及由 active Profile 驅動的已配對裝置搜尋。內建 OLOMO Profile 作為 factory default。
