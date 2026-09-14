@@ -115,12 +115,16 @@ private fun ThemeDemoScreen(
                 name = "OLOMO_示範",
                 address = "00:00:00:00:00:00",
                 status = "等待操作",
+                connectLabel = "連線",
+                disconnectLabel = "中斷",
             )
             Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
             ArtisanProfileRow(
                 displayName = "OLOMO Artisan",
                 id = "olomo",
                 active = true,
+                activeLabel = "目前使用中",
+                selectableLabel = "可切換",
             )
         }
 

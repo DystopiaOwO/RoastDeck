@@ -86,7 +86,8 @@ localization.
 
 - Purpose: show one paired device's identity, address, status, and optional
   connection actions.
-- Props: `name`, `address`, `status`, optional connect/disconnect callbacks.
+- Props: `name`, `address`, `status`, optional connect/disconnect callbacks and
+  caller-provided `connectLabel` / `disconnectLabel`.
 - Variants/states: idle, connected, unavailable, action-disabled; Light/Dark.
 - Forbidden: embedding profile matching, Bluetooth permission checks, or socket
   operations inside the component.
@@ -98,7 +99,8 @@ localization.
 ### `ArtisanProfileRow`
 
 - Purpose: show profile display name, stable ID, and active/selectable state.
-- Props: `displayName`, `id`, `active`, optional `onSelect`, `modifier`.
+- Props: `displayName`, `id`, `active`, optional `onSelect`,
+  caller-provided `activeLabel` / `selectableLabel`, and `modifier`.
 - Variants/states: active, selectable, unavailable/error supplied by caller;
   Light/Dark.
 - Forbidden: reading registry/store state directly or exposing raw JSON parser

@@ -216,6 +216,8 @@ fun ArtisanDeviceRow(
     status: String,
     onConnect: (() -> Unit)? = null,
     onDisconnect: (() -> Unit)? = null,
+    connectLabel: String,
+    disconnectLabel: String,
     modifier: Modifier = Modifier,
 ) {
     ArtisanSurface(modifier = modifier.fillMaxWidth()) {
@@ -232,10 +234,10 @@ fun ArtisanDeviceRow(
             }
             Column(horizontalAlignment = Alignment.End) {
                 onConnect?.let {
-                    ArtisanAction("連線", it, emphasis = ArtisanActionEmphasis.SECONDARY)
+                    ArtisanAction(connectLabel, it, emphasis = ArtisanActionEmphasis.SECONDARY)
                 }
                 onDisconnect?.let {
-                    ArtisanAction("中斷", it, emphasis = ArtisanActionEmphasis.SECONDARY)
+                    ArtisanAction(disconnectLabel, it, emphasis = ArtisanActionEmphasis.SECONDARY)
                 }
             }
         }
@@ -248,6 +250,8 @@ fun ArtisanProfileRow(
     id: String,
     active: Boolean,
     onSelect: (() -> Unit)? = null,
+    activeLabel: String,
+    selectableLabel: String,
     modifier: Modifier = Modifier,
 ) {
     val rowModifier = if (onSelect == null) {
@@ -266,7 +270,7 @@ fun ArtisanProfileRow(
                 Text(id, color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
             }
             ArtisanStatus(
-                label = if (active) "目前使用中" else "可切換",
+                label = if (active) activeLabel else selectableLabel,
                 kind = if (active) ArtisanStatusKind.CONNECTED else ArtisanStatusKind.INFO,
             )
         }
