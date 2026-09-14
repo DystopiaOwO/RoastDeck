@@ -8,10 +8,7 @@ import android.os.Build
 class BluetoothPermissionController(private val context: Context) {
     fun requiredRuntimePermissions(): Array<String> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            arrayOf(
-                Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.BLUETOOTH_CONNECT,
-            )
+            arrayOf(Manifest.permission.BLUETOOTH_CONNECT)
         } else {
             emptyArray()
         }
