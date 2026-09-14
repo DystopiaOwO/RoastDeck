@@ -18,6 +18,7 @@ import uk.dystopiaowo.artisanmobile.driver.ModbusSample
 import uk.dystopiaowo.artisanmobile.driver.ModbusSampleListener
 import uk.dystopiaowo.artisanmobile.profile.ActiveProfileManager
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfile
+import uk.dystopiaowo.artisanmobile.profile.DeviceProfileHydrator
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileRegistry
 import uk.dystopiaowo.artisanmobile.profile.SharedPreferencesActiveProfileIdStore
 import uk.dystopiaowo.artisanmobile.transport.AndroidBluetoothDeviceRepository
@@ -65,11 +66,15 @@ class MainActivity : Activity() {
             savedInstanceState?.getString(KEY_SELECTED_DEVICE_ADDRESS),
         )
         permissionController = BluetoothPermissionController(this)
+        val profileRegistry = DeviceProfileRegistry()
         activeProfileManager = ActiveProfileManager(
-            DeviceProfileRegistry(),
+            profileRegistry,
             SharedPreferencesActiveProfileIdStore(this),
         )
-        activeProfile = activeProfileManager.activeProfile()
+        activeProfile = DeviceProfileHydrator(
+            registry = profileRegistry,
+            activeProfileManager = activeProfileManager,
+        ).hydrateDirectory(filesDir.resolve(PROFILE_DIRECTORY_NAME)).activeProfile
         deviceRepository = AndroidBluetoothDeviceRepository(this, permissionController)
         setContentView(buildContentView())
         renderPermissionState()
@@ -415,5 +420,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_BLUETOOTH_PERMISSIONS = 1001
         private const val KEY_SELECTED_DEVICE_ADDRESS = "selectedDeviceAddress"
+        private const val PROFILE_DIRECTORY_NAME = "device-profiles"
     }
 }
