@@ -2,7 +2,6 @@ package uk.dystopiaowo.artisanmobile.protocol
 
 import java.io.IOException
 import java.net.SocketTimeoutException
-import java.util.concurrent.Executor
 import java.util.concurrent.TimeoutException
 
 private const val READ_HOLDING_REGISTERS = 0x03
