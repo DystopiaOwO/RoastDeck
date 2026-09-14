@@ -28,5 +28,19 @@ wireless ADB on 2026-09-14.
 | `warm-workshop-light.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Light / 繁體中文 | ArtisanSection, ArtisanStatus, ArtisanAction, ArtisanMetric, ArtisanDeviceRow, ArtisanProfileRow, ArtisanDebugValue |
 | `warm-workshop-dark.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Dark / 繁體中文 | ArtisanSection, ArtisanStatus, ArtisanAction, ArtisanMetric, ArtisanDeviceRow, ArtisanProfileRow, ArtisanDebugValue |
 
+## ART-19 Monitor evidence
+
+These captures are real Compose runtime renders from the ART-19 app source at
+commit `982167a` and were installed through wireless ADB on 2026-09-14.
+Because no OLOMO machine was available, they intentionally show the
+disconnected, empty-device, and unavailable-channel states. They validate the
+Monitor UI hierarchy and theme rendering only; Bluetooth SPP and polling are
+not claimed as runtime-tested here.
+
+| File | Device / Android | Display | Theme / language | Visible components |
+| --- | --- | --- | --- | --- |
+| `monitor-light.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Light / 繁體中文 | Monitor header, ArtisanStatus, Channel 1/2 ArtisanMetric, connection actions, empty device state, Channel mapping |
+| `monitor-dark.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Dark / 繁體中文 | Monitor header, ArtisanStatus, Channel 1/2 ArtisanMetric, connection actions, empty device state, Channel mapping |
+
 The concept board generated for visual direction selection is intentionally not
 copied here as screenshot evidence; it is not a runtime render.

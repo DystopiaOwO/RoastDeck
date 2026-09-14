@@ -90,6 +90,7 @@ fun ArtisanMetric(
     value: String,
     unit: String? = null,
     trend: String? = null,
+    detail: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = ArtisanTheme.colors
@@ -125,6 +126,10 @@ fun ArtisanMetric(
                     ),
                 )
             }
+        }
+        detail?.let {
+            Spacer(modifier = Modifier.height(tokens.spacing.compact))
+            Text(text = it, color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
         }
         trend?.let {
             Spacer(modifier = Modifier.height(tokens.spacing.compact))
@@ -216,8 +221,10 @@ fun ArtisanDeviceRow(
     status: String,
     onConnect: (() -> Unit)? = null,
     onDisconnect: (() -> Unit)? = null,
+    onReconnect: (() -> Unit)? = null,
     connectLabel: String,
     disconnectLabel: String,
+    reconnectLabel: String,
     modifier: Modifier = Modifier,
 ) {
     ArtisanSurface(modifier = modifier.fillMaxWidth()) {
@@ -238,6 +245,9 @@ fun ArtisanDeviceRow(
                 }
                 onDisconnect?.let {
                     ArtisanAction(disconnectLabel, it, emphasis = ArtisanActionEmphasis.SECONDARY)
+                }
+                onReconnect?.let {
+                    ArtisanAction(reconnectLabel, it, emphasis = ArtisanActionEmphasis.SECONDARY)
                 }
             }
         }
