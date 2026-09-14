@@ -40,6 +40,14 @@ data class ModbusReadHoldingRegistersResponse(
     val registers: List<Int>,
 )
 
+data class ModbusExchangeDebug(
+    val lastTxHex: String? = null,
+    val lastRxHex: String? = null,
+    val responseTimeMs: Long? = null,
+    val crcValid: Boolean? = null,
+    val lastError: String? = null,
+)
+
 open class ModbusProtocolException(message: String) : IOException(message)
 
 class ModbusShortFrameException(message: String) : ModbusProtocolException(message)
@@ -216,8 +224,9 @@ fun interface ModbusRtuExchange {
 class ModbusRtuClient @JvmOverloads constructor(
     private val exchange: ModbusRtuExchange,
     private val timeoutMs: Long = 400,
-) {
+) : AutoCloseable {
     private val transactionLock = Any()
+    private var currentDebug = ModbusExchangeDebug()
 
     init {
         require(timeoutMs > 0) { "timeoutMs must be greater than zero" }
@@ -226,12 +235,42 @@ class ModbusRtuClient @JvmOverloads constructor(
     fun readHoldingRegisters(slaveId: Int, startAddress: Int, quantity: Int): List<Int> =
         synchronized(transactionLock) {
             val request = ModbusRtuCodec.encodeReadHoldingRegisters(slaveId, startAddress, quantity)
-            val response = exchangeWithTimeout(request)
-            ModbusRtuCodec.parseReadHoldingRegisters(response, slaveId, quantity).registers
+            val startedAt = System.nanoTime()
+            var response: ByteArray? = null
+            try {
+                response = exchangeWithTimeout(request)
+                val parsed = ModbusRtuCodec.parseReadHoldingRegisters(response, slaveId, quantity)
+                currentDebug = ModbusExchangeDebug(
+                    lastTxHex = request.toHex(),
+                    lastRxHex = response.toHex(),
+                    responseTimeMs = elapsedMillis(startedAt),
+                    crcValid = true,
+                )
+                parsed.registers
+            } catch (error: Exception) {
+                currentDebug = ModbusExchangeDebug(
+                    lastTxHex = request.toHex(),
+                    lastRxHex = response?.toHex(),
+                    responseTimeMs = elapsedMillis(startedAt),
+                    crcValid = when (error) {
+                        is ModbusCrcException -> false
+                        is ModbusExceptionResponseException -> true
+                        else -> null
+                    },
+                    lastError = error.message ?: error::class.simpleName,
+                )
+                throw error
+            }
         }
 
     fun readHoldingRegister(slaveId: Int, startAddress: Int): Int =
         readHoldingRegisters(slaveId, startAddress, 1).single()
+
+    fun debugSnapshot(): ModbusExchangeDebug = synchronized(transactionLock) { currentDebug }
+
+    override fun close() {
+        (exchange as? AutoCloseable)?.close()
+    }
 
     private fun exchangeWithTimeout(request: ByteArray): ByteArray {
         try {
@@ -247,5 +286,12 @@ class ModbusRtuClient @JvmOverloads constructor(
         } catch (error: TimeoutException) {
             throw ModbusTimeoutException("Modbus response timed out after ${timeoutMs} ms", error)
         }
+    }
+
+    private fun elapsedMillis(startedAt: Long): Long =
+        (System.nanoTime() - startedAt).coerceAtLeast(0L) / 1_000_000L
+
+    private fun ByteArray.toHex(): String = joinToString(" ") { byte ->
+        "%02X".format(byte.toInt() and 0xFF)
     }
 }

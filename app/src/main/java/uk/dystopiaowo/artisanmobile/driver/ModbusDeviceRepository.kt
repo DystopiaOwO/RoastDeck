@@ -7,6 +7,7 @@ import java.util.concurrent.TimeUnit
 import uk.dystopiaowo.artisanmobile.profile.ChannelProfile
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfile
 import uk.dystopiaowo.artisanmobile.profile.ProtocolKind
+import uk.dystopiaowo.artisanmobile.protocol.ModbusExchangeDebug
 import uk.dystopiaowo.artisanmobile.protocol.ModbusRtuClient
 import uk.dystopiaowo.artisanmobile.transport.BluetoothClassicSppTransport
 import uk.dystopiaowo.artisanmobile.transport.BluetoothSppModbusExchange
@@ -29,13 +30,14 @@ data class ChannelReading(
 data class ModbusSample(
     val timestampMillis: Long,
     val readings: List<ChannelReading>,
+    val debug: ModbusExchangeDebug,
 )
 
 class ModbusDeviceRepository @JvmOverloads constructor(
     val profile: DeviceProfile,
     private val client: ModbusRtuClient,
     private val timeSource: TimeSource = TimeSource { System.currentTimeMillis() },
-) {
+) : AutoCloseable {
     constructor(
         profile: DeviceProfile,
         transport: BluetoothClassicSppTransport,
@@ -63,7 +65,7 @@ class ModbusDeviceRepository @JvmOverloads constructor(
     fun pollOnce(): ModbusSample {
         val sampleTimestamp = timeSource.now()
         val readings = profile.channels.map { channel -> readChannel(channel, sampleTimestamp) }
-        return ModbusSample(sampleTimestamp, readings)
+        return ModbusSample(sampleTimestamp, readings, client.debugSnapshot())
     }
 
     private fun readChannel(channel: ChannelProfile, timestamp: Long): ChannelReading {
@@ -91,6 +93,10 @@ class ModbusDeviceRepository @JvmOverloads constructor(
                 unit = channel.unit,
             )
         }
+    }
+
+    override fun close() {
+        client.close()
     }
 }
 
@@ -126,6 +132,7 @@ class ModbusPollingSession @JvmOverloads constructor(
 
     override fun close() {
         stop()
+        repository.close()
         scheduler.shutdownNow()
     }
 }
