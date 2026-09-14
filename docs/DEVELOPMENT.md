@@ -63,11 +63,12 @@ changes
 建議：
 
 ```text
-feat: add bonded OLOMO device discovery
+feat: add active device profile store
+feat: add Bluetooth RFCOMM transport
 fix: validate Modbus response CRC
-refactor: separate RFCOMM transport from parser
+refactor: separate device profile from protocol parser
 test: add Modbus FC03 response cases
-docs: document OLOMO protocol assumptions
+docs: document OLOMO profile assumptions
 ```
 
 若適合，可在 commit body 或 PR 中關聯 `ART-x`。
@@ -125,25 +126,37 @@ ART-1
 
 ### ART-1
 
-Android 專案骨架、Bluetooth 權限、bonded OLOMO device 列舉。
+Android 專案骨架、Bluetooth 權限、Device Profile 基礎與 active-profile 狀態管理。
+
+最低行為：
+
+- 首次啟動預設 OLOMO Profile
+- 保存 `activeProfileId`
+- 啟動時還原上次 active Profile
+- 若 persisted Profile 不存在 / 無效，fallback OLOMO
+- 未來 Profile loader 可在載入新 Profile 時把它設為新的 active/default Profile
+
+v0.1 不要求完整外部 Profile 匯入 UI。
 
 ### ART-2
 
 Bluetooth Classic RFCOMM / SPP transport。
 
+Transport 必須保持通用，不知道 OLOMO。
+
 ### ART-3
 
-獨立 Modbus RTU FC03 / CRC16 parser 與 unit tests。
+獨立、通用的 Modbus RTU FC03 / CRC16 parser 與 unit tests。
 
 `ART-2` 與 `ART-3` 可在 `ART-1` 完成後平行開發。
 
 ### ART-4
 
-整合 transport + Modbus + OLOMO 雙 slave polling。
+整合 active Device Profile + transport + protocol；用 OLOMO Profile 完成雙 slave polling。
 
 ### ART-5
 
-建立 PoC 主畫面與 Debug panel。
+建立 PoC 主畫面與 Debug panel，顯示目前 active Profile 與連線資訊。
 
 ## 7. Architecture Boundary
 
@@ -154,17 +167,44 @@ UI
  ↓
 ViewModel
  ↓
-OLOMO Repository
+Roast / Device Session
  ↓
-Modbus RTU Client
+Profile Registry / Active Profile Store
  ↓
-Bluetooth RFCOMM Transport
+Roaster Device Driver
+ ↓
+Protocol Client
+ ↓
+Transport
 ```
+
+### Profile Registry / Active Profile Store
+
+負責：
+
+- 內建 OLOMO Profile
+- Profile 列表 / Registry
+- `activeProfileId`
+- active Profile 的保存與還原
+- fallback OLOMO
+
+規則：
+
+```text
+沒有既存設定 → OLOMO
+載入新 Profile → 新 Profile 成為 active + persisted default
+手動切換 Profile → 新選擇成為 active + persisted default
+下次啟動 → 還原 persisted active Profile
+失效 → fallback OLOMO
+```
+
+搜尋裝置時由 active Profile 的 discovery 設定決定，不使用 App 全域 OLOMO filter。
 
 ### Bluetooth Transport
 
 負責：
 
+- discovery / bonded-device access 所需的底層能力
 - socket lifecycle
 - connect / disconnect
 - raw byte read / write
@@ -172,6 +212,7 @@ Bluetooth RFCOMM Transport
 
 不負責：
 
+- OLOMO 名稱規則
 - Modbus register 意義
 - BT / ET mapping
 - 溫度 scale
@@ -193,15 +234,20 @@ Bluetooth RFCOMM Transport
 - Android Bluetooth lifecycle
 - UI
 
-### OLOMO Repository
+### Device Driver
 
-負責：
+負責將 active Profile 內的：
 
-- Slave / register 設定
+- discovery / matcher
+- protocol config
+- Slave / register
 - polling sequence
 - scale
 - sample model
-- channel error state
+
+與通用 transport / protocol client 組合。
+
+OLOMO 只是第一個 Driver/Profile，不建立全 App 依賴的 `OlomoRepository`。
 
 ### Roast Engine
 
@@ -219,6 +265,13 @@ v0.1 尚未正式實作。
 
 可以不接真機測試的部分，必須先自動化測試。
 
+Profile 狀態至少測：
+
+- 無 persisted profile → OLOMO
+- 有有效 persisted profile → 使用 persisted profile
+- 切換 / 載入新 profile → activeProfileId 更新
+- persisted profile 失效 → fallback OLOMO
+
 Modbus 至少測：
 
 - CRC16 known vector
@@ -234,7 +287,8 @@ Modbus 至少測：
 Bluetooth 真機測試則記錄：
 
 - 手機型號 / Android 版本
-- OLOMO device name
+- active Profile
+- discovered / selected device name
 - pair 狀態
 - UUID / RFCOMM 結果
 - TX / RX HEX
@@ -248,6 +302,8 @@ v0.1 禁止未經 Linear Issue 規劃自行加入：
 - Firebase
 - Analytics
 - 網路服務
+- 完整外部 Profile 匯入 UI
+- 第二種實機 Device Driver
 - Wi-Fi / BLE bridge
 - ESP32 / Raspberry Pi
 - 烘豆機控制
