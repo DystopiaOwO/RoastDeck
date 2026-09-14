@@ -109,4 +109,4 @@ v0.1 milestone：**OLOMO Bluetooth/Modbus PoC**
 
 ## 狀態
 
-目前尚未開始 Android 功能實作；第一個開發任務為 `ART-1`。
+ART-1 已完成 Android 專案骨架、Bluetooth 權限流程、已配對 `OLOMO_*` 裝置清單，以及 UI 與 Bluetooth transport 的分層。
