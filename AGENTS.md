@@ -65,6 +65,8 @@ Roast Session Core
 
 Roast Session / RoR / Event / History 不得直接依賴 OLOMO、Bluetooth、Modbus 或 register。
 
+`ART-1` ～ `ART-15` 的 UI 維持一般 Jetpack Compose + 明確 presentation model。Generative UI / OpenUI / OUI-1 / AI-generated UI / dynamic UI DSL 只屬於 `docs/ROADMAP.md` 中的未來 Research 方向，不得自行納入目前 Issue。
+
 ## 4. Device Profile / Discovery 規則
 
 必須遵守 `docs/DEVICE_ARCHITECTURE.md`。
@@ -176,6 +178,7 @@ Roast Session 不應：
 - 不因 Compose recomposition 或 rotation 建立重複 Bluetooth socket / Session
 - blocking I/O 不得跑在 main thread
 - `activeProfileId` 使用輕量本機設定儲存即可，不為此加入資料庫或雲端
+- 目前 UI 必須是 deterministic Compose UI，不在 runtime 呼叫模型生成介面
 
 ## 11. Modbus
 
@@ -246,6 +249,11 @@ Debug 資訊是功能的一部分，不是臨時程式碼。
 - 豆單 / 庫存系統
 - 火力 / 風門 / 轉速寫入
 - PID / 自動控制
+- Generative UI / OUI-1 / OpenUI runtime
+- AI-assisted runtime UI generation
+- dynamic UI DSL / AI-generated Compose
+
+Profile capability 可以用 deterministic 規則決定畫面上顯示哪些既有 Compose 元件，但不得因此建立 Generative UI framework。若未來確實需要，另外建立 v0.3+ / Research Issue 評估。
 
 設備控制只能在 write protocol / register map 有可靠依據後另外規劃。
 
