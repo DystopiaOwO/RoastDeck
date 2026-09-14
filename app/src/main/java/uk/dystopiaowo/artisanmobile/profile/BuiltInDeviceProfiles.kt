@@ -12,5 +12,28 @@ object BuiltInDeviceProfiles {
             serviceUuid = STANDARD_SPP_UUID,
         ),
         discovery = DiscoveryProfile(namePrefix = "OLOMO_"),
+        protocol = ProtocolProfile(
+            kind = ProtocolKind.MODBUS_RTU,
+            responseTimeoutMs = 400,
+        ),
+        channels = listOf(
+            ChannelProfile(
+                id = "channel-1",
+                slaveId = 1,
+                registerAddress = 0x1000,
+                quantity = 1,
+                scale = 0.1,
+                unit = "°C",
+            ),
+            ChannelProfile(
+                id = "channel-2",
+                slaveId = 2,
+                registerAddress = 0x1000,
+                quantity = 1,
+                scale = 0.1,
+                unit = "°C",
+            ),
+        ),
+        pollingIntervalMs = 3000,
     )
 }
