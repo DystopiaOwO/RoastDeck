@@ -88,6 +88,11 @@ object ArtisanTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalArtisanColors.current
+
+    val tokens: ArtisanDesignTokens
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalArtisanTokens.current
 }
 
 @Composable
@@ -101,11 +106,13 @@ fun ArtisanTheme(
         ThemeMode.DARK -> true
     }
     val colors = if (useDarkColors) DarkArtisanColors else LightArtisanColors
+    val tokens = ArtisanDesignTokens()
     MaterialTheme(
         colorScheme = if (useDarkColors) DarkMaterialColors else LightMaterialColors,
         content = {
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalArtisanColors provides colors,
+                LocalArtisanTokens provides tokens,
                 content = content,
             )
         },
