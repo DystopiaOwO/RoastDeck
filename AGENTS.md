@@ -11,8 +11,9 @@
 1. 讀取指定 Linear Issue 的完整內容與驗收條件
 2. 檢查 blocker / dependency
 3. 讀取本 repository 的 `README.md`
-4. 讀取相關 `docs/` 文件
-5. 只處理該 Issue scope
+4. 讀取 `docs/DEVICE_ARCHITECTURE.md`
+5. 讀取與該裝置相關的 `docs/devices/*.md`
+6. 只處理該 Issue scope
 
 如果 Issue 與文件有衝突，先指出衝突，不要自行擴張需求。
 
@@ -26,16 +27,16 @@
 
 ## 3. v0.1 技術邊界
 
-v0.1 的目的只有：
+v0.1 使用 OLOMO 完成第一條實機路徑，但 App 核心不得綁定 OLOMO：
 
 ```text
 Android
   ↓
-Bluetooth Classic / RFCOMM
+Bluetooth RFCOMM Transport
   ↓
-Modbus RTU
+Modbus RTU Client
   ↓
-OLOMO
+OLOMO Device Profile / Driver
   ↓
 兩路溫度
 ```
@@ -52,49 +53,57 @@ OLOMO
 - PID 或設備控制
 - 完整 Artisan 相容層
 - 完整 chart / RoR / event system
+- 第二種實機 Device Driver
 
-## 4. 不要猜設備協議
+## 4. Device Architecture
 
-已知規格以 `docs/OLOMO_PROTOCOL.md` 為準。
+必須遵守 `docs/DEVICE_ARCHITECTURE.md`。
 
-特別注意：
+核心原則：
 
-- Bluetooth Classic / SPP 是目前最合理的 transport 判斷，但仍需要 Android 實機確認
-- 不要硬編碼非必要 UUID fallback
-- 不要假定 Slave 1 / Slave 2 已知對應 BT / ET
-- `0.1` scale 需要實機驗證
-- polling v0.1 先維持 `3000 ms`
+- App 不得以 `OLOMO_*` 作為全域 Bluetooth 裝置硬性篩選條件
+- `OLOMO_*` 只能屬於 OLOMO Device Profile 的 matcher / auto-suggestion
+- Transport 不理解裝置廠牌、register、BT / ET 或 scale
+- Protocol client 不理解裝置語意
+- 裝置專屬的 Slave / Register / scale / polling 放在 Device Profile / Driver
+- 新增其他設備時，原則上不應修改既有 Bluetooth transport 或 Modbus parser
 
-如果實機行為與文件不同：
-
-1. 保存 TX / RX HEX 與 error
-2. 描述差異
-3. 不用猜測方式把它「修到能跑」
-4. 回報需要更新 protocol assumption 的地方
-
-## 5. Architecture
-
-必須保持：
+建議分層：
 
 ```text
 UI
  ↓
 ViewModel
  ↓
-OLOMO Repository
+Roast / Device Session
  ↓
-Modbus RTU Client
+Roaster Device Driver
  ↓
-Bluetooth RFCOMM Transport
+Protocol Client
+ ↓
+Transport
 ```
 
-Transport 不理解 OLOMO register。
+不得建立整個 App 都依賴的 `OlomoRepository` 類型架構。
 
-Modbus parser 不理解 BT / ET、scale 或 UI。
+## 5. 不要猜設備協議
 
-OLOMO Repository 不負責 Compose lifecycle。
+OLOMO 已知規格以 `docs/devices/OLOMO.md` 為準。
 
-未來 Roast Engine 不應依賴 Bluetooth implementation。
+特別注意：
+
+- Bluetooth Classic / SPP 是目前最合理的 OLOMO transport 判斷，但仍需要 Android 實機確認
+- 不要硬編碼非必要 UUID fallback
+- 不要假定 OLOMO Slave 1 / Slave 2 已知對應 BT / ET
+- OLOMO `0.1` scale 需要實機驗證
+- OLOMO polling v0.1 先維持 `3000 ms`
+
+如果實機行為與文件不同：
+
+1. 保存 TX / RX HEX 與 error
+2. 描述差異
+3. 不用猜測方式把它「修到能跑」
+4. 回報需要更新 device profile / protocol assumption 的地方
 
 ## 6. Android
 
@@ -107,11 +116,13 @@ OLOMO Repository 不負責 Compose lifecycle。
 - 不因 Compose recomposition 或 rotation 建立重複 Bluetooth socket
 - blocking I/O 不得跑在 main thread
 
+Bluetooth paired-device listing 不應只顯示 OLOMO；可針對已知 Profile 顯示「建議 Profile」。
+
 ## 7. Modbus
 
 v0.1 不需要大型 Modbus framework。
 
-小型 client 至少支援：
+Modbus client 必須是通用層，至少支援：
 
 - FC03 Read Holding Registers
 - CRC16
@@ -123,6 +134,8 @@ v0.1 不需要大型 Modbus framework。
 - timeout/error propagation
 
 CRC 在 production code 必須實際計算，不可 hard-code request CRC。
+
+不要把 OLOMO register 或 scale 寫入通用 Modbus parser。
 
 ## 8. Tests
 
@@ -140,6 +153,8 @@ CRC 在 production code 必須實際計算，不可 hard-code request CRC。
 - exception response
 - UInt16 boundary values
 
+Device Profile / matcher 邏輯若為純函式，也應提供 unit test。
+
 不要用 mock 掩蓋 protocol parser 的真實 byte behavior。
 
 ## 9. Debugability
@@ -148,6 +163,7 @@ v0.1 的 Debug 資訊是功能的一部分，不是臨時程式碼。
 
 需要能取得：
 
+- active device profile
 - connection state
 - device name / MAC
 - last TX HEX
