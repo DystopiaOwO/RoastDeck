@@ -42,5 +42,18 @@ not claimed as runtime-tested here.
 | `monitor-light.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Light / 繁體中文 | Monitor header, ArtisanStatus, Channel 1/2 ArtisanMetric, connection actions, empty device state, Channel mapping |
 | `monitor-dark.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Dark / 繁體中文 | Monitor header, ArtisanStatus, Channel 1/2 ArtisanMetric, connection actions, empty device state, Channel mapping |
 
+## ART-7 Device Profile management evidence
+
+These captures are real Compose runtime renders from the ART-7 app source at
+commit `ce4414fd0140339e66d7985e24803c927b1f7ea7` and were installed through
+wireless ADB on 2026-09-14.
+They show the built-in OLOMO profile, local JSON import entry, persisted theme
+choices, and the Chinese-first management UI.
+
+| File | Device / Android | Display | Theme / language | Visible components |
+| --- | --- | --- | --- | --- |
+| `profile-light.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Light / 繁體中文 | ArtisanAction, ArtisanSection, ArtisanStatus, ArtisanProfileRow, local JSON import action, theme mode actions |
+| `profile-dark.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Dark / 繁體中文 | ArtisanAction, ArtisanSection, ArtisanStatus, ArtisanProfileRow, local JSON import action, theme mode actions |
+
 The concept board generated for visual direction selection is intentionally not
 copied here as screenshot evidence; it is not a runtime render.
