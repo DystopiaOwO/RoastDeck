@@ -1,6 +1,7 @@
 package uk.dystopiaowo.artisanmobile
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -30,6 +31,7 @@ import uk.dystopiaowo.artisanmobile.transport.BluetoothClassicSppTransport
 import uk.dystopiaowo.artisanmobile.transport.SppConnectionSnapshot
 import uk.dystopiaowo.artisanmobile.transport.SppConnectionState
 import uk.dystopiaowo.artisanmobile.transport.SelectedDeviceAddressState
+import uk.dystopiaowo.artisanmobile.ui.demo.ThemeDemoActivity
 
 class MainActivity : Activity() {
     private lateinit var permissionController: BluetoothPermissionController
@@ -201,6 +203,11 @@ class MainActivity : Activity() {
             setOnClickListener {
                 statusView.text = "Channel mapping：目前保留 Channel 1 / Channel 2，尚未指定 BT / ET"
             }
+        })
+
+        content.addView(Button(this).apply {
+            text = "開啟 ArtisanTheme demo"
+            setOnClickListener { startActivity(Intent(this@MainActivity, ThemeDemoActivity::class.java)) }
         })
 
         content.addView(TextView(this).apply {
