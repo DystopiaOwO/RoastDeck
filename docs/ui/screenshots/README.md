@@ -17,8 +17,16 @@ Each screenshot record must include:
 - capture date;
 - the catalog components visible in the image.
 
-`ART-18` defines the catalog structure and demo screen. At implementation time
-this workspace has no Android emulator/AVD available, so real PNG captures are
-pending emulator or physical-device rendering. The concept board generated for
-visual direction selection is intentionally not copied here as screenshot
-evidence; it is not a runtime render.
+## Captured evidence
+
+Both captures below are real Compose runtime renders from the debug APK built
+from commit `19ba25ac5dfbaf8539e3c684438e3d7a5e0035ed` and installed through
+wireless ADB on 2026-09-14.
+
+| File | Device / Android | Display | Theme / language | Visible components |
+| --- | --- | --- | --- | --- |
+| `warm-workshop-light.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Light / 繁體中文 | ArtisanSection, ArtisanStatus, ArtisanAction, ArtisanMetric, ArtisanDeviceRow, ArtisanProfileRow, ArtisanDebugValue |
+| `warm-workshop-dark.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Dark / 繁體中文 | ArtisanSection, ArtisanStatus, ArtisanAction, ArtisanMetric, ArtisanDeviceRow, ArtisanProfileRow, ArtisanDebugValue |
+
+The concept board generated for visual direction selection is intentionally not
+copied here as screenshot evidence; it is not a runtime render.
