@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,85 +57,90 @@ private fun ThemeDemoScreen(
     mode: ThemeMode,
     onModeSelected: (ThemeMode) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(ArtisanTheme.tokens.spacing.screen),
-        verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = ArtisanTheme.colors.background,
     ) {
-        ArtisanSection(
-            title = "ArtisanTheme 示範",
-            supportingText = "Warm Workshop 視覺語言與淺色／深色 token 預覽",
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(ArtisanTheme.tokens.spacing.screen),
+            verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
         ) {
-            ArtisanStatus("已連線", ArtisanStatusKind.CONNECTED, "OLOMO 示範裝置")
-        }
+            ArtisanSection(
+                title = "ArtisanTheme 示範",
+                supportingText = "Warm Workshop 視覺語言與淺色／深色 token 預覽",
+            ) {
+                ArtisanStatus("已連線", ArtisanStatusKind.CONNECTED, "OLOMO 示範裝置")
+            }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
-        ) {
-            ThemeMode.entries.forEach { candidate ->
-                ArtisanAction(
-                    label = candidate.displayName(),
-                    onClick = { onModeSelected(candidate) },
-                    emphasis = if (candidate == mode) {
-                        ArtisanActionEmphasis.PRIMARY
-                    } else {
-                        ArtisanActionEmphasis.SECONDARY
-                    },
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
+            ) {
+                ThemeMode.entries.forEach { candidate ->
+                    ArtisanAction(
+                        label = candidate.displayName(),
+                        onClick = { onModeSelected(candidate) },
+                        emphasis = if (candidate == mode) {
+                            ArtisanActionEmphasis.PRIMARY
+                        } else {
+                            ArtisanActionEmphasis.SECONDARY
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
+            ) {
+                ArtisanMetric(
+                    label = "豆溫 BT",
+                    value = "186.4",
+                    unit = "°C",
+                    trend = "+12.4 °C/min",
+                    modifier = Modifier.weight(1f),
+                )
+                ArtisanMetric(
+                    label = "環境溫 ET",
+                    value = "92.7",
+                    unit = "°C",
+                    trend = "+8.1 °C/min",
                     modifier = Modifier.weight(1f),
                 )
             }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
-        ) {
-            ArtisanMetric(
-                label = "豆溫 BT",
-                value = "186.4",
-                unit = "°C",
-                trend = "+12.4 °C/min",
-                modifier = Modifier.weight(1f),
-            )
-            ArtisanMetric(
-                label = "環境溫 ET",
-                value = "92.7",
-                unit = "°C",
-                trend = "+8.1 °C/min",
-                modifier = Modifier.weight(1f),
-            )
-        }
+            ArtisanSection(
+                title = "裝置與 Profile",
+                supportingText = "元件只接收畫面狀態，不直接操作藍牙或 Modbus",
+            ) {
+                ArtisanDeviceRow(
+                    name = "OLOMO_示範",
+                    address = "00:00:00:00:00:00",
+                    status = "等待操作",
+                    connectLabel = "連線",
+                    disconnectLabel = "中斷",
+                )
+                Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
+                ArtisanProfileRow(
+                    displayName = "OLOMO Artisan",
+                    id = "olomo",
+                    active = true,
+                    activeLabel = "目前使用中",
+                    selectableLabel = "可切換",
+                )
+            }
 
-        ArtisanSection(
-            title = "裝置與 Profile",
-            supportingText = "元件只接收畫面狀態，不直接操作藍牙或 Modbus",
-        ) {
-            ArtisanDeviceRow(
-                name = "OLOMO_示範",
-                address = "00:00:00:00:00:00",
-                status = "等待操作",
-                connectLabel = "連線",
-                disconnectLabel = "中斷",
-            )
-            Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
-            ArtisanProfileRow(
-                displayName = "OLOMO Artisan",
-                id = "olomo",
-                active = true,
-                activeLabel = "目前使用中",
-                selectableLabel = "可切換",
-            )
-        }
-
-        ArtisanSection(title = "Debug 資訊") {
-            ArtisanSurface(raised = false) {
-                ArtisanDebugValue("目前模式", mode.displayName())
-                Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                ArtisanDebugValue("主題", "Warm Workshop")
-                Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                ArtisanDebugValue("語言", "繁體中文（預設）")
+            ArtisanSection(title = "Debug 資訊") {
+                ArtisanSurface(raised = false) {
+                    ArtisanDebugValue("目前模式", mode.displayName())
+                    Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
+                    ArtisanDebugValue("主題", "Warm Workshop")
+                    Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
+                    ArtisanDebugValue("語言", "繁體中文（預設）")
+                }
             }
         }
     }
