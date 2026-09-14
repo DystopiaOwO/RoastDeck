@@ -12,6 +12,7 @@
 - OLOMO 是第一個內建 factory-default Profile，不是 App 核心唯一支援設備。
 - v0.1 先完成設備接入、Profile 管理與 OLOMO 實機驗證。
 - v0.2 再建立真正的烘焙工作流程：Session、曲線、RoR、事件、保存與歷史檢視。
+- `ART-1` ～ `ART-15` 維持 deterministic Android / Compose 架構，不導入 Generative UI、OUI-1、OpenUI runtime 或 AI 動態生成介面。
 
 ---
 
@@ -254,5 +255,18 @@ ART-10/11/12/13
 - 第二種以上實機 Device Driver
 - 更多 Transport（BLE / USB Serial / TCP 等）
 - 裝置控制能力（火力 / 風門 / 轉速）
+
+### Research / 前瞻性方向
+
+以下只列為研究方向，**不屬於目前 `ART-1` ～ `ART-15` 開發範圍，也不應為此修改現行架構或 Issue scope**：
+
+- Profile-driven Dynamic UI
+- AI-assisted Device Profile generation
+- validated UI / Profile DSL
+- OpenUI / OUI-1 類型的 Generative UI runtime 概念評估
+
+目前 UI 維持一般 Jetpack Compose + 明確的 presentation model，由 Device Profile / capability 以 deterministic 規則決定可呈現功能；不在手機端即時生成 UI，也不導入大型 Generative UI 模型。
+
+如果未來支援大量不同設備、不同 capability 後確實產生需求，再另外開 Research / v0.3+ Issue 評估，不回填到 v0.1 / v0.2。
 
 設備寫入與 PID / 自動控制必須等到各設備 write protocol / register map 有可靠依據後再規劃，不從 read-only Profile 推測。
