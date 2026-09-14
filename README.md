@@ -190,6 +190,7 @@ Roast Session Core 不得直接依賴 OLOMO、Bluetooth、Modbus 或 register。
 
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — v0.1 / v0.2 Roadmap 與 Issue 依賴
 - [`docs/DEVICE_ARCHITECTURE.md`](docs/DEVICE_ARCHITECTURE.md) — 通用裝置分層、Profile 啟用與擴充原則
+- [`docs/ROAST_SESSION.md`](docs/ROAST_SESSION.md) — ART-9 Roast Session Core 與標準化 sample 契約
 - [`docs/devices/OLOMO.md`](docs/devices/OLOMO.md) — OLOMO Device Profile 規格
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — GitHub + Linear 開發流程
 - [`AGENTS.md`](AGENTS.md) — Codex / coding agent 執行規則

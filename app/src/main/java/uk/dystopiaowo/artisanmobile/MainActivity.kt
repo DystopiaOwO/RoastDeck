@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,11 +25,19 @@ import uk.dystopiaowo.artisanmobile.profile.DeviceProfileFormatException
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfile
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileHydrator
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileImportException
+import uk.dystopiaowo.artisanmobile.profile.DeviceProfileJsonCodec
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileRegistry
 import uk.dystopiaowo.artisanmobile.profile.ImportedDeviceProfile
 import uk.dystopiaowo.artisanmobile.profile.LocalDeviceProfileImporter
 import uk.dystopiaowo.artisanmobile.profile.ProfileLoadFailure
 import uk.dystopiaowo.artisanmobile.profile.SharedPreferencesActiveProfileIdStore
+import uk.dystopiaowo.artisanmobile.roast.RoastChannelReading
+import uk.dystopiaowo.artisanmobile.roast.RoastProfileMetadata
+import uk.dystopiaowo.artisanmobile.roast.RoastSample
+import uk.dystopiaowo.artisanmobile.roast.RoastSession
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionObserver
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 import uk.dystopiaowo.artisanmobile.transport.AndroidBluetoothDeviceRepository
 import uk.dystopiaowo.artisanmobile.transport.BluetoothAccessException
 import uk.dystopiaowo.artisanmobile.transport.BluetoothClassicSppTransport
@@ -47,6 +56,7 @@ import uk.dystopiaowo.artisanmobile.ui.profile.ProfileFailureUiState
 import uk.dystopiaowo.artisanmobile.ui.profile.ProfileOptionUiState
 import uk.dystopiaowo.artisanmobile.ui.profile.ProfileScreen
 import uk.dystopiaowo.artisanmobile.ui.profile.ProfileUiState
+import uk.dystopiaowo.artisanmobile.ui.roast.RoastSessionViewModel
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanStatusKind
 import uk.dystopiaowo.artisanmobile.ui.theme.ArtisanTheme
 import uk.dystopiaowo.artisanmobile.ui.theme.SharedPreferencesThemeModeStore
@@ -81,6 +91,11 @@ class MainActivity : ComponentActivity() {
     private var profileState by mutableStateOf(ProfileUiState(activeProfileName = "", activeProfileId = ""))
     private var profileHydrationFailures: List<ProfileLoadFailure> = emptyList()
     private var profileHydrationFallbackFromId: String? = null
+    private lateinit var roastSessionViewModel: RoastSessionViewModel
+    private var roastSessionState by mutableStateOf(
+        RoastSessionSnapshot(status = RoastSessionStatus.IDLE),
+    )
+    private var removeRoastSessionObserver: AutoCloseable? = null
     private var showingProfileManager by mutableStateOf(false)
     private var activeTransport: BluetoothClassicSppTransport? = null
     private var removeTransportListener: (() -> Unit)? = null
@@ -90,6 +105,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        roastSessionViewModel = ViewModelProvider(this)[RoastSessionViewModel::class.java]
+        roastSessionState = roastSession.snapshot()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (showingProfileManager) {
@@ -118,6 +135,9 @@ class MainActivity : ComponentActivity() {
         profileImporter = LocalDeviceProfileImporter()
         themeModeController = ThemeModeController(SharedPreferencesThemeModeStore(this))
         deviceRepository = AndroidBluetoothDeviceRepository(this, permissionController)
+        removeRoastSessionObserver = roastSession.observe(RoastSessionObserver { snapshot ->
+            runOnUiThread { roastSessionState = snapshot }
+        })
         monitorState = MonitorUiState(
             profileName = activeProfile.displayName,
             selectedDeviceAddress = selectedDeviceAddress,
@@ -156,6 +176,9 @@ class MainActivity : ComponentActivity() {
                         onDebugToggle = ::toggleDebugPanel,
                         onThemeModeSelected = ::selectThemeMode,
                         onProfileManagement = ::showProfiles,
+                        roastSession = roastSessionState,
+                        onStartRoastSession = ::startRoastSession,
+                        onStopRoastSession = ::stopRoastSession,
                     )
                 }
             }
@@ -179,6 +202,8 @@ class MainActivity : ComponentActivity() {
         stopPolling()
         removeTransportListener?.invoke()
         removeTransportListener = null
+        removeRoastSessionObserver?.close()
+        removeRoastSessionObserver = null
         if (isFinishing) {
             activeTransport?.disconnect()
         }
@@ -239,6 +264,9 @@ class MainActivity : ComponentActivity() {
 
     private fun finishProfileImport(imported: ImportedDeviceProfile) {
         try {
+            check(roastSessionState.status != RoastSessionStatus.RUNNING) {
+                "請先停止烘焙 Session，再切換或匯入 Profile"
+            }
             if (profileRegistry.find(imported.profile.id) != null) {
                 throw DeviceProfileImportException("設定檔 ID「${imported.profile.id}」已存在，無法重複匯入")
             }
@@ -263,6 +291,9 @@ class MainActivity : ComponentActivity() {
     private fun selectProfile(profileId: String) {
         if (profileId == activeProfile.id) return
         try {
+            check(roastSessionState.status != RoastSessionStatus.RUNNING) {
+                "請先停止烘焙 Session，再切換或匯入 Profile"
+            }
             activeProfile = activeProfileManager.selectProfile(profileId)
             resetDeviceSession()
             monitorState = monitorStateForActiveProfile()
@@ -288,6 +319,25 @@ class MainActivity : ComponentActivity() {
         selectedDevice = null
         selectedDeviceAddress = null
         debugState = MonitorDebugUiState()
+    }
+
+    private fun startRoastSession() {
+        if (roastSessionState.status != RoastSessionStatus.IDLE) return
+        roastSession.start(
+            profile = RoastProfileMetadata(
+                profileId = activeProfile.id,
+                profileVersion = DeviceProfileJsonCodec.currentSchemaVersion().toString(),
+            ),
+        )
+        monitorState = monitorState.copy(notice = "已開始烘焙 Session")
+    }
+
+    private fun stopRoastSession() {
+        if (roastSessionState.status != RoastSessionStatus.RUNNING) return
+        val stopped = roastSession.stop()
+        monitorState = monitorState.copy(
+            notice = "已停止烘焙 Session，共 ${stopped.samples.size} 筆 sample",
+        )
     }
 
     private fun monitorStateForActiveProfile(): MonitorUiState = MonitorUiState(
@@ -479,6 +529,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun renderSample(sample: ModbusSample, device: BluetoothDeviceInfo) {
+        roastSession.accept(sample.toRoastSample())
         val channels = activeProfile.channels.mapIndexed { index, channel ->
             val reading = sample.readings.firstOrNull { it.channelId == channel.id }
             channelStateFromReading(index, channel, reading)
@@ -523,8 +574,23 @@ class MainActivity : ComponentActivity() {
         error = reading?.error,
     )
 
+    private fun ModbusSample.toRoastSample(): RoastSample = RoastSample(
+        timestampMillis = timestampMillis,
+        readings = readings.map { reading ->
+            RoastChannelReading(
+                channelId = reading.channelId,
+                value = reading.scaledValue,
+                unit = reading.unit,
+                error = reading.error,
+            )
+        },
+    )
+
     companion object {
         private const val KEY_SELECTED_DEVICE_ADDRESS = "selectedDeviceAddress"
         private const val PROFILE_DIRECTORY_NAME = "device-profiles"
     }
+
+    private val roastSession: RoastSession
+        get() = roastSessionViewModel.session
 }
