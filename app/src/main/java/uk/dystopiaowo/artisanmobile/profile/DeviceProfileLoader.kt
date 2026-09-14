@@ -46,6 +46,7 @@ data class ProfileHydrationResult(
     val loadedProfiles: List<DeviceProfile>,
     val failures: List<ProfileLoadFailure>,
     val activeProfile: DeviceProfile,
+    val fallbackFromProfileId: String?,
 )
 
 class DeviceProfileHydrator @JvmOverloads constructor(
@@ -68,10 +69,12 @@ class DeviceProfileHydrator @JvmOverloads constructor(
                 )
             }
         }
+        val resolution = activeProfileManager.resolveActiveProfile()
         return ProfileHydrationResult(
             loadedProfiles = loadedProfiles,
             failures = failures,
-            activeProfile = activeProfileManager.activeProfile(),
+            activeProfile = resolution.activeProfile,
+            fallbackFromProfileId = resolution.fallbackFromProfileId,
         )
     }
 

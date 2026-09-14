@@ -6,19 +6,33 @@ interface ActiveProfileIdStore {
     fun write(profileId: String)
 }
 
+data class ActiveProfileResolution(
+    val activeProfile: DeviceProfile,
+    val fallbackFromProfileId: String?,
+)
+
 class ActiveProfileManager(
     private val registry: DeviceProfileRegistry,
     private val store: ActiveProfileIdStore,
 ) {
-    fun activeProfile(): DeviceProfile {
-        val persistedProfile = registry.find(store.read())
+    fun activeProfile(): DeviceProfile = resolveActiveProfile().activeProfile
+
+    fun resolveActiveProfile(): ActiveProfileResolution {
+        val persistedProfileId = store.read()
+        val persistedProfile = registry.find(persistedProfileId)
         if (persistedProfile != null) {
-            return persistedProfile
+            return ActiveProfileResolution(
+                activeProfile = persistedProfile,
+                fallbackFromProfileId = null,
+            )
         }
 
         val fallback = registry.factoryDefault()
         store.write(fallback.id)
-        return fallback
+        return ActiveProfileResolution(
+            activeProfile = fallback,
+            fallbackFromProfileId = persistedProfileId?.takeIf(String::isNotBlank),
+        )
     }
 
     fun selectProfile(profileId: String): DeviceProfile {

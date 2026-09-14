@@ -14,6 +14,9 @@ class DeviceProfileRegistry(
         require(profile.id != BuiltInDeviceProfiles.OLOMO_PROFILE_ID || profile == BuiltInDeviceProfiles.OLOMO) {
             "The built-in OLOMO profile cannot be replaced"
         }
+        require(profile.id !in profilesById) {
+            "Device profile id already exists: ${profile.id}"
+        }
         profilesById[profile.id] = profile
     }
 

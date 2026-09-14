@@ -84,6 +84,30 @@ public class DeviceProfileLoaderTest {
             assertEquals(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, result.getActiveProfile().getId());
             assertEquals(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, store.value);
             assertEquals(0, result.getFailures().size());
+            assertEquals("missing-profile", result.getFallbackFromProfileId());
+        } finally {
+            deleteTree(directory);
+        }
+    }
+
+    @Test
+    public void invalidPersistedProfileFileFallsBackToOlomoAndReportsRequestedId() throws IOException {
+        File directory = Files.createTempDirectory("artisan-profiles").toFile();
+        try {
+            Files.write(new File(directory, "sample.json").toPath(), "{\"schemaVersion\":1}"
+                    .getBytes(StandardCharsets.UTF_8));
+            FakeStore store = new FakeStore("sample");
+            DeviceProfileRegistry registry = new DeviceProfileRegistry();
+            ActiveProfileManager manager = new ActiveProfileManager(registry, store);
+
+            ProfileHydrationResult result = new DeviceProfileHydrator(registry, manager)
+                    .hydrateDirectory(directory);
+
+            assertEquals(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, result.getActiveProfile().getId());
+            assertEquals(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, store.value);
+            assertEquals("sample", result.getFallbackFromProfileId());
+            assertEquals(1, result.getFailures().size());
+            assertEquals("sample.json", result.getFailures().get(0).getSource());
         } finally {
             deleteTree(directory);
         }
