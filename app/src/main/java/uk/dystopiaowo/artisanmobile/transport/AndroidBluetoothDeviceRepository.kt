@@ -3,6 +3,7 @@ package uk.dystopiaowo.artisanmobile.transport
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import uk.dystopiaowo.artisanmobile.domain.OlomoDevice
 
 class AndroidBluetoothDeviceRepository(
     context: Context,
@@ -18,7 +19,14 @@ class AndroidBluetoothDeviceRepository(
         if (!permissionController.hasConnectPermission()) {
             throw BluetoothAccessException(BluetoothAccessException.Reason.CONNECT_PERMISSION_MISSING)
         }
-        OlomoDeviceFilter.filter(adapter.bondedDevices.map { it.name })
+        OlomoDeviceFilter.filter(
+            adapter.bondedDevices.map { device ->
+                OlomoDevice(
+                    name = device.name.orEmpty(),
+                    address = device.address,
+                )
+            }
+        )
     } catch (error: BluetoothAccessException) {
         throw error
     } catch (error: SecurityException) {
