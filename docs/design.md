@@ -88,8 +88,9 @@ The current repository maps to the contract as follows:
 - `ModbusRtuClient` and `ModbusRtuCodec` are the current protocol boundary.
 - `BluetoothClassicSppTransport`, `BluetoothSppModbusExchange`, and the Android
   SPP socket factory are the current transport boundary.
-- A separate ViewModel, Roast Session, and Compose component system are future
-  layers; this document must not be used to imply that they are already present.
+- `RoastSession`, `RoastSessionViewModel`, and the existing Compose component
+  system now provide the ART-9 session foundation. Live chart, RoR, event, and
+  persistence consumers remain future layers owned by ART-10～ART-14.
 
 ### Architecture constraints and invariants
 

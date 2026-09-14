@@ -9,6 +9,9 @@ object DeviceProfileJsonCodec {
     private const val SUPPORTED_SCHEMA_VERSION = 1
 
     @JvmStatic
+    fun currentSchemaVersion(): Int = SUPPORTED_SCHEMA_VERSION
+
+    @JvmStatic
     fun parse(json: String): DeviceProfile {
         try {
             val root = JsonParser(json).parse().requireObject("root")

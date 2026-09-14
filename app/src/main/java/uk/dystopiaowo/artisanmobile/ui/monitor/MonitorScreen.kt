@@ -17,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import uk.dystopiaowo.artisanmobile.domain.BluetoothDeviceInfo
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanAction
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanActionEmphasis
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanDebugValue
@@ -82,6 +84,9 @@ fun MonitorScreen(
     onDebugToggle: () -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
     onProfileManagement: () -> Unit,
+    roastSession: RoastSessionSnapshot,
+    onStartRoastSession: () -> Unit,
+    onStopRoastSession: () -> Unit,
     debug: MonitorDebugUiState,
 ) {
     val colors = ArtisanTheme.colors
@@ -152,6 +157,62 @@ fun MonitorScreen(
                         unit = channel.unit,
                         detail = "Raw：${channel.rawValue}",
                         trend = channel.trend,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            ArtisanSection(
+                title = "烘焙 Session",
+                supportingText = "接收標準化 sample；目前不包含曲線、RoR 或歷史儲存",
+            ) {
+                val sessionKind = when (roastSession.status) {
+                    RoastSessionStatus.IDLE -> ArtisanStatusKind.INFO
+                    RoastSessionStatus.RUNNING -> ArtisanStatusKind.CONNECTED
+                    RoastSessionStatus.STOPPED -> ArtisanStatusKind.DISCONNECTED
+                }
+                val sessionLabel = when (roastSession.status) {
+                    RoastSessionStatus.IDLE -> "尚未開始"
+                    RoastSessionStatus.RUNNING -> "進行中"
+                    RoastSessionStatus.STOPPED -> "已停止"
+                }
+                ArtisanStatus(
+                    label = sessionLabel,
+                    kind = sessionKind,
+                    detail = roastSession.profile?.let { profile ->
+                        "Profile：${profile.profileId} · v${profile.profileVersion}"
+                    },
+                )
+                Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
+                Text(
+                    text = roastSession.latestSample?.let { latest ->
+                        "最新 sample：${latest.readings.size} 個 channel · elapsed ${elapsedLabel(latest.elapsedMillis)}"
+                    } ?: "尚未收到 sample",
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
+                Text(
+                    text = "已接收 ${roastSession.samples.size} 筆 sample",
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
+                ) {
+                    ArtisanAction(
+                        label = "開始 Session",
+                        onClick = onStartRoastSession,
+                        enabled = roastSession.status == RoastSessionStatus.IDLE,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ArtisanAction(
+                        label = "停止 Session",
+                        onClick = onStopRoastSession,
+                        emphasis = ArtisanActionEmphasis.SECONDARY,
+                        enabled = roastSession.status == RoastSessionStatus.RUNNING,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -324,4 +385,9 @@ private fun ThemeMode.displayName(): String = when (this) {
     ThemeMode.SYSTEM -> "跟隨系統"
     ThemeMode.LIGHT -> "淺色"
     ThemeMode.DARK -> "深色"
+}
+
+private fun elapsedLabel(elapsedMillis: Long): String {
+    val totalSeconds = elapsedMillis / 1000
+    return "%02d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }
