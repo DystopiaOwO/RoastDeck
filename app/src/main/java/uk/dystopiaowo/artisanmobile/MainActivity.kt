@@ -16,6 +16,10 @@ import uk.dystopiaowo.artisanmobile.transport.AndroidBluetoothDeviceRepository
 import uk.dystopiaowo.artisanmobile.transport.BluetoothAccessException
 import uk.dystopiaowo.artisanmobile.transport.BluetoothDeviceRepository
 import uk.dystopiaowo.artisanmobile.transport.BluetoothPermissionController
+import uk.dystopiaowo.artisanmobile.transport.BluetoothSppTransportRegistry
+import uk.dystopiaowo.artisanmobile.transport.BluetoothClassicSppTransport
+import uk.dystopiaowo.artisanmobile.transport.SppConnectionSnapshot
+import uk.dystopiaowo.artisanmobile.transport.SppConnectionState
 
 class MainActivity : Activity() {
     private lateinit var permissionController: BluetoothPermissionController
@@ -25,6 +29,10 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var deviceList: LinearLayout
     private lateinit var permissionButton: Button
+    private lateinit var connectionStatusView: TextView
+    private var activeTransport: BluetoothClassicSppTransport? = null
+    private var removeTransportListener: (() -> Unit)? = null
+    private var selectedDeviceAddress: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +54,20 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(KEY_SELECTED_DEVICE_ADDRESS, selectedDeviceAddress)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroy() {
+        removeTransportListener?.invoke()
+        removeTransportListener = null
+        if (isFinishing) {
+            activeTransport?.disconnect()
+        }
+        super.onDestroy()
+    }
+
     private fun buildContentView(): View {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -60,6 +82,13 @@ class MainActivity : Activity() {
             text = "目前 Profile：${activeProfile.displayName}"
             textSize = 16f
         })
+
+        connectionStatusView = TextView(this).apply {
+            text = "連線狀態：Disconnected"
+            textSize = 16f
+            setPadding(0, 16, 0, 0)
+        }
+        content.addView(connectionStatusView)
 
         statusView = TextView(this).apply {
             textSize = 16f
@@ -135,15 +164,81 @@ class MainActivity : Activity() {
             return
         }
         devices.forEach { device ->
-            deviceList.addView(TextView(this).apply {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 12, 0, 12)
+            }
+            row.addView(TextView(this).apply {
                 text = "${device.name}\n${device.address}"
                 textSize = 18f
-                setPadding(0, 12, 0, 12)
             })
+
+            val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            controls.addView(Button(this).apply {
+                text = "連線"
+                setOnClickListener { connectDevice(device) }
+            })
+            controls.addView(Button(this).apply {
+                text = "中斷"
+                setOnClickListener { disconnectDevice(device) }
+            })
+            controls.addView(Button(this).apply {
+                text = "重新連線"
+                setOnClickListener { reconnectDevice(device) }
+            })
+            row.addView(controls)
+            deviceList.addView(row)
+
+            if (device.address == selectedDeviceAddress) {
+                bindTransport(device)
+            }
+        }
+    }
+
+    private fun connectDevice(device: BluetoothDeviceInfo) {
+        selectedDeviceAddress = device.address
+        bindTransport(device)
+        activeTransport?.connect()
+    }
+
+    private fun disconnectDevice(device: BluetoothDeviceInfo) {
+        selectedDeviceAddress = device.address
+        bindTransport(device)
+        activeTransport?.disconnect()
+    }
+
+    private fun reconnectDevice(device: BluetoothDeviceInfo) {
+        selectedDeviceAddress = device.address
+        bindTransport(device)
+        activeTransport?.reconnect()
+    }
+
+    private fun bindTransport(device: BluetoothDeviceInfo) {
+        val transport = BluetoothSppTransportRegistry.getOrCreate(this, activeProfile, device)
+        removeTransportListener?.invoke()
+        removeTransportListener = null
+        activeTransport = transport
+        removeTransportListener = transport.addStateListener { snapshot ->
+            runOnUiThread { renderConnectionState(snapshot) }
+        }
+    }
+
+    private fun renderConnectionState(snapshot: SppConnectionSnapshot) {
+        val state = when (snapshot.state) {
+            SppConnectionState.DISCONNECTED -> "Disconnected"
+            SppConnectionState.CONNECTING -> "Connecting"
+            SppConnectionState.CONNECTED -> "Connected"
+            SppConnectionState.ERROR -> "Error"
+        }
+        connectionStatusView.text = if (snapshot.lastError.isNullOrBlank()) {
+            "連線狀態：$state"
+        } else {
+            "連線狀態：$state\n${snapshot.lastError}"
         }
     }
 
     companion object {
         private const val REQUEST_BLUETOOTH_PERMISSIONS = 1001
+        private const val KEY_SELECTED_DEVICE_ADDRESS = "selectedDeviceAddress"
     }
 }
