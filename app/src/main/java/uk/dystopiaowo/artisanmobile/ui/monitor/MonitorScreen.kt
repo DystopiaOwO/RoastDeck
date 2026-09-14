@@ -81,6 +81,7 @@ fun MonitorScreen(
     onChannelMapping: () -> Unit,
     onDebugToggle: () -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
+    onProfileManagement: () -> Unit,
     debug: MonitorDebugUiState,
 ) {
     val colors = ArtisanTheme.colors
@@ -131,6 +132,12 @@ fun MonitorScreen(
                     text = "最後更新：${state.lastUpdate}",
                     color = colors.textSecondary,
                     style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
+                ArtisanAction(
+                    label = "管理裝置設定檔",
+                    onClick = onProfileManagement,
+                    emphasis = ArtisanActionEmphasis.SECONDARY,
                 )
             }
 

@@ -2,11 +2,13 @@ package uk.dystopiaowo.artisanmobile
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.util.concurrent.Executors
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -18,9 +20,14 @@ import uk.dystopiaowo.artisanmobile.driver.ModbusSample
 import uk.dystopiaowo.artisanmobile.driver.ModbusSampleListener
 import uk.dystopiaowo.artisanmobile.profile.ActiveProfileManager
 import uk.dystopiaowo.artisanmobile.profile.ChannelProfile
+import uk.dystopiaowo.artisanmobile.profile.DeviceProfileFormatException
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfile
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileHydrator
+import uk.dystopiaowo.artisanmobile.profile.DeviceProfileImportException
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileRegistry
+import uk.dystopiaowo.artisanmobile.profile.ImportedDeviceProfile
+import uk.dystopiaowo.artisanmobile.profile.LocalDeviceProfileImporter
+import uk.dystopiaowo.artisanmobile.profile.ProfileLoadFailure
 import uk.dystopiaowo.artisanmobile.profile.SharedPreferencesActiveProfileIdStore
 import uk.dystopiaowo.artisanmobile.transport.AndroidBluetoothDeviceRepository
 import uk.dystopiaowo.artisanmobile.transport.BluetoothAccessException
@@ -36,6 +43,11 @@ import uk.dystopiaowo.artisanmobile.ui.monitor.MonitorConnectionUiState
 import uk.dystopiaowo.artisanmobile.ui.monitor.MonitorDebugUiState
 import uk.dystopiaowo.artisanmobile.ui.monitor.MonitorScreen
 import uk.dystopiaowo.artisanmobile.ui.monitor.MonitorUiState
+import uk.dystopiaowo.artisanmobile.ui.profile.ProfileFailureUiState
+import uk.dystopiaowo.artisanmobile.ui.profile.ProfileOptionUiState
+import uk.dystopiaowo.artisanmobile.ui.profile.ProfileScreen
+import uk.dystopiaowo.artisanmobile.ui.profile.ProfileUiState
+import uk.dystopiaowo.artisanmobile.ui.components.ArtisanStatusKind
 import uk.dystopiaowo.artisanmobile.ui.theme.ArtisanTheme
 import uk.dystopiaowo.artisanmobile.ui.theme.SharedPreferencesThemeModeStore
 import uk.dystopiaowo.artisanmobile.ui.theme.ThemeMode
@@ -48,14 +60,27 @@ class MainActivity : ComponentActivity() {
         renderPermissionState()
     }
 
+    private val profileFileLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        uri?.let(::importProfile)
+    }
+
+    private val profileImportExecutor = Executors.newSingleThreadExecutor()
+
     private lateinit var permissionController: BluetoothPermissionController
     private lateinit var deviceRepository: BluetoothDeviceRepository
     private lateinit var activeProfileManager: ActiveProfileManager
+    private lateinit var profileRegistry: DeviceProfileRegistry
+    private lateinit var profileImporter: LocalDeviceProfileImporter
     private lateinit var activeProfile: DeviceProfile
     private lateinit var themeModeController: ThemeModeController
 
     private var monitorState by mutableStateOf(MonitorUiState(profileName = ""))
     private var debugState by mutableStateOf(MonitorDebugUiState())
+    private var profileState by mutableStateOf(ProfileUiState(activeProfileName = "", activeProfileId = ""))
+    private var profileHydrationFailures: List<ProfileLoadFailure> = emptyList()
+    private var showingProfileManager by mutableStateOf(false)
     private var activeTransport: BluetoothClassicSppTransport? = null
     private var removeTransportListener: (() -> Unit)? = null
     private var selectedDeviceAddress: String? = null
@@ -64,19 +89,31 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (showingProfileManager) {
+                    showMonitor()
+                } else {
+                    finish()
+                }
+            }
+        })
         selectedDeviceAddress = SelectedDeviceAddressState.restore(
             savedInstanceState?.getString(KEY_SELECTED_DEVICE_ADDRESS),
         )
         permissionController = BluetoothPermissionController(this)
-        val profileRegistry = DeviceProfileRegistry()
+        profileRegistry = DeviceProfileRegistry()
         activeProfileManager = ActiveProfileManager(
             profileRegistry,
             SharedPreferencesActiveProfileIdStore(this),
         )
-        activeProfile = DeviceProfileHydrator(
+        val hydration = DeviceProfileHydrator(
             registry = profileRegistry,
             activeProfileManager = activeProfileManager,
-        ).hydrateDirectory(filesDir.resolve(PROFILE_DIRECTORY_NAME)).activeProfile
+        ).hydrateDirectory(filesDir.resolve(PROFILE_DIRECTORY_NAME))
+        activeProfile = hydration.activeProfile
+        profileHydrationFailures = hydration.failures
+        profileImporter = LocalDeviceProfileImporter()
         themeModeController = ThemeModeController(SharedPreferencesThemeModeStore(this))
         deviceRepository = AndroidBluetoothDeviceRepository(this, permissionController)
         monitorState = MonitorUiState(
@@ -85,21 +122,33 @@ class MainActivity : ComponentActivity() {
             channels = activeProfile.channels.mapIndexed(::initialChannelState),
             themeMode = themeModeController.currentMode(),
         )
+        profileState = profileStateFor()
 
         setContent {
             ArtisanTheme(mode = monitorState.themeMode) {
-                MonitorScreen(
-                    state = monitorState,
-                    debug = debugState,
-                    onConnect = ::connectDevice,
-                    onDisconnect = ::disconnectDevice,
-                    onReconnect = ::reconnectDevice,
-                    onRequestBluetoothPermission = ::requestBluetoothPermissions,
-                    onRefreshDevices = ::refreshDevices,
-                    onChannelMapping = ::showChannelMappingNotice,
-                    onDebugToggle = ::toggleDebugPanel,
-                    onThemeModeSelected = ::selectThemeMode,
-                )
+                if (showingProfileManager) {
+                    ProfileScreen(
+                        state = profileState,
+                        onBackToMonitor = ::showMonitor,
+                        onImportProfile = ::requestProfileImport,
+                        onSelectProfile = ::selectProfile,
+                        onThemeModeSelected = ::selectThemeMode,
+                    )
+                } else {
+                    MonitorScreen(
+                        state = monitorState,
+                        debug = debugState,
+                        onConnect = ::connectDevice,
+                        onDisconnect = ::disconnectDevice,
+                        onReconnect = ::reconnectDevice,
+                        onRequestBluetoothPermission = ::requestBluetoothPermissions,
+                        onRefreshDevices = ::refreshDevices,
+                        onChannelMapping = ::showChannelMappingNotice,
+                        onDebugToggle = ::toggleDebugPanel,
+                        onThemeModeSelected = ::selectThemeMode,
+                        onProfileManagement = ::showProfiles,
+                    )
+                }
             }
         }
         renderPermissionState()
@@ -124,12 +173,147 @@ class MainActivity : ComponentActivity() {
         if (isFinishing) {
             activeTransport?.disconnect()
         }
+        profileImportExecutor.shutdownNow()
         super.onDestroy()
     }
 
     private fun selectThemeMode(mode: ThemeMode) {
         themeModeController.setMode(mode)
         monitorState = monitorState.copy(themeMode = mode)
+        profileState = profileState.copy(themeMode = mode)
+    }
+
+    private fun showProfiles() {
+        profileState = profileStateFor(
+            notice = profileState.notice,
+            noticeKind = profileState.noticeKind,
+            importing = profileState.importing,
+        )
+        showingProfileManager = true
+    }
+
+    private fun showMonitor() {
+        showingProfileManager = false
+    }
+
+    private fun requestProfileImport() {
+        if (!profileState.importing) {
+            profileFileLauncher.launch(arrayOf("application/json", "text/plain"))
+        }
+    }
+
+    private fun importProfile(uri: android.net.Uri) {
+        val existingProfileIds = profileRegistry.all().map(DeviceProfile::id).toSet()
+        profileState = profileState.copy(importing = true, notice = null)
+        profileImportExecutor.execute {
+            try {
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw DeviceProfileImportException("無法讀取選取的 Profile 檔案")
+                val json = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val imported = profileImporter.importJson(
+                    json = json,
+                    directory = filesDir.resolve(PROFILE_DIRECTORY_NAME),
+                    existingProfileIds = existingProfileIds,
+                )
+                runOnUiThread { finishProfileImport(imported) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    profileState = profileState.copy(
+                        importing = false,
+                        notice = profileErrorMessage(error),
+                        noticeKind = ArtisanStatusKind.ERROR,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun finishProfileImport(imported: ImportedDeviceProfile) {
+        try {
+            if (profileRegistry.find(imported.profile.id) != null) {
+                throw DeviceProfileImportException("設定檔 ID「${imported.profile.id}」已存在，無法重複匯入")
+            }
+            activeProfile = activeProfileManager.registerAndActivate(imported.profile)
+            resetDeviceSession()
+            monitorState = monitorStateForActiveProfile()
+            profileState = profileStateFor(
+                notice = "已匯入並切換至 ${activeProfile.displayName}",
+                noticeKind = ArtisanStatusKind.CONNECTED,
+            )
+            renderPermissionState()
+        } catch (error: Exception) {
+            imported.file.delete()
+            profileState = profileState.copy(
+                importing = false,
+                notice = profileErrorMessage(error),
+                noticeKind = ArtisanStatusKind.ERROR,
+            )
+        }
+    }
+
+    private fun selectProfile(profileId: String) {
+        if (profileId == activeProfile.id) return
+        try {
+            activeProfile = activeProfileManager.selectProfile(profileId)
+            resetDeviceSession()
+            monitorState = monitorStateForActiveProfile()
+            profileState = profileStateFor(
+                notice = "已切換至 ${activeProfile.displayName}",
+                noticeKind = ArtisanStatusKind.CONNECTED,
+            )
+            renderPermissionState()
+        } catch (error: Exception) {
+            profileState = profileState.copy(
+                notice = profileErrorMessage(error),
+                noticeKind = ArtisanStatusKind.ERROR,
+            )
+        }
+    }
+
+    private fun resetDeviceSession() {
+        stopPolling()
+        removeTransportListener?.invoke()
+        removeTransportListener = null
+        activeTransport?.disconnect()
+        activeTransport = null
+        selectedDevice = null
+        selectedDeviceAddress = null
+        debugState = MonitorDebugUiState()
+    }
+
+    private fun monitorStateForActiveProfile(): MonitorUiState = MonitorUiState(
+        profileName = activeProfile.displayName,
+        channels = activeProfile.channels.mapIndexed(::initialChannelState),
+        themeMode = monitorState.themeMode,
+    )
+
+    private fun profileStateFor(
+        notice: String? = null,
+        noticeKind: ArtisanStatusKind = ArtisanStatusKind.INFO,
+        importing: Boolean = false,
+    ): ProfileUiState = ProfileUiState(
+        activeProfileName = activeProfile.displayName,
+        activeProfileId = activeProfile.id,
+        profiles = profileRegistry.all().map { profile ->
+            ProfileOptionUiState(
+                displayName = profile.displayName,
+                id = profile.id,
+                active = profile.id == activeProfile.id,
+            )
+        },
+        failures = profileHydrationFailures.map { failure ->
+            ProfileFailureUiState(failure.source, failure.error)
+        },
+        importing = importing,
+        notice = notice,
+        noticeKind = noticeKind,
+        themeMode = monitorState.themeMode,
+    )
+
+    private fun profileErrorMessage(error: Throwable): String = when (error) {
+        is DeviceProfileFormatException -> "設定檔格式錯誤：${error.message}"
+        is DeviceProfileImportException -> error.message ?: "設定檔匯入失敗"
+        else -> "設定檔匯入失敗：${error.message ?: error::class.simpleName}"
     }
 
     private fun toggleDebugPanel() {
