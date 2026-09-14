@@ -20,6 +20,7 @@ import uk.dystopiaowo.artisanmobile.transport.BluetoothSppTransportRegistry
 import uk.dystopiaowo.artisanmobile.transport.BluetoothClassicSppTransport
 import uk.dystopiaowo.artisanmobile.transport.SppConnectionSnapshot
 import uk.dystopiaowo.artisanmobile.transport.SppConnectionState
+import uk.dystopiaowo.artisanmobile.transport.SelectedDeviceAddressState
 
 class MainActivity : Activity() {
     private lateinit var permissionController: BluetoothPermissionController
@@ -36,6 +37,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        selectedDeviceAddress = SelectedDeviceAddressState.restore(
+            savedInstanceState?.getString(KEY_SELECTED_DEVICE_ADDRESS),
+        )
         permissionController = BluetoothPermissionController(this)
         activeProfileManager = ActiveProfileManager(
             DeviceProfileRegistry(),

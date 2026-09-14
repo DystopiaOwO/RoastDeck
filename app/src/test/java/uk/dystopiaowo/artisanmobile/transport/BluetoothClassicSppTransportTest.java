@@ -1,6 +1,7 @@
 package uk.dystopiaowo.artisanmobile.transport;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -57,12 +58,18 @@ public class BluetoothClassicSppTransportTest {
     public void connectionFailureIsRecordedAsError() {
         FakeSocketFactory factory = new FakeSocketFactory();
         factory.failOnConnect = true;
-        BluetoothClassicSppTransport transport = new BluetoothClassicSppTransport(factory, DIRECT_EXECUTOR);
+        final Exception[] reportedError = new Exception[1];
+        BluetoothClassicSppTransport transport = new BluetoothClassicSppTransport(
+                factory,
+                DIRECT_EXECUTOR,
+                error -> reportedError[0] = error
+        );
 
         transport.connect();
 
         assertEquals(SppConnectionState.ERROR, transport.snapshot().getState());
         assertEquals("connect failed", transport.snapshot().getLastError());
+        assertSame(factory.socket.failure, reportedError[0]);
     }
 
     private static final class FakeSocketFactory implements SppSocketFactory {
@@ -83,6 +90,7 @@ public class BluetoothClassicSppTransportTest {
         private final boolean failOnConnect;
         private int connectCount;
         private boolean closed;
+        private IllegalStateException failure;
 
         private FakeSocket(boolean failOnConnect) {
             this.failOnConnect = failOnConnect;
@@ -92,7 +100,8 @@ public class BluetoothClassicSppTransportTest {
         public void connect() {
             connectCount++;
             if (failOnConnect) {
-                throw new IllegalStateException("connect failed");
+                failure = new IllegalStateException("connect failed");
+                throw failure;
             }
         }
 

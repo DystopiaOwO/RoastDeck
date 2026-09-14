@@ -31,9 +31,14 @@ fun interface SppSocketFactory {
     fun create(): SppSocket
 }
 
-class BluetoothClassicSppTransport(
+fun interface SppErrorReporter {
+    fun record(error: Exception)
+}
+
+class BluetoothClassicSppTransport @JvmOverloads constructor(
     private val socketFactory: SppSocketFactory,
     private val executor: Executor = Executors.newSingleThreadExecutor(),
+    private val errorReporter: SppErrorReporter = SppErrorReporter { },
 ) {
     private val lock = Any()
     private val listeners = mutableSetOf<(SppConnectionSnapshot) -> Unit>()
@@ -111,7 +116,10 @@ class BluetoothClassicSppTransport(
                     }
                 }
                 closeQuietly(candidate)
-                if (changedToError) notifyListeners()
+                if (changedToError) {
+                    errorReporter.record(error)
+                    notifyListeners()
+                }
             }
         }
     }

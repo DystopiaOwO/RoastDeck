@@ -20,7 +20,8 @@ object BluetoothSppTransportRegistry {
                     context = context.applicationContext,
                     profile = profile,
                     device = device,
-                )
+                ),
+                errorReporter = AndroidSppErrorReporter(),
             )
         }
     }
