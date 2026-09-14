@@ -31,7 +31,10 @@ public class ActiveProfileManagerTest {
         FakeStore store = new FakeStore("removed-profile");
         ActiveProfileManager manager = new ActiveProfileManager(new DeviceProfileRegistry(), store);
 
-        assertEquals(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, manager.activeProfile().getId());
+        ActiveProfileResolution resolution = manager.resolveActiveProfile();
+
+        assertEquals(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, resolution.getActiveProfile().getId());
+        assertEquals("removed-profile", resolution.getFallbackFromProfileId());
         assertEquals(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, store.value);
     }
 

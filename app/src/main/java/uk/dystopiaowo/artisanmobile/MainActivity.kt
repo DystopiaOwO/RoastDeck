@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
     private var debugState by mutableStateOf(MonitorDebugUiState())
     private var profileState by mutableStateOf(ProfileUiState(activeProfileName = "", activeProfileId = ""))
     private var profileHydrationFailures: List<ProfileLoadFailure> = emptyList()
+    private var profileHydrationFallbackFromId: String? = null
     private var showingProfileManager by mutableStateOf(false)
     private var activeTransport: BluetoothClassicSppTransport? = null
     private var removeTransportListener: (() -> Unit)? = null
@@ -113,6 +114,7 @@ class MainActivity : ComponentActivity() {
         ).hydrateDirectory(filesDir.resolve(PROFILE_DIRECTORY_NAME))
         activeProfile = hydration.activeProfile
         profileHydrationFailures = hydration.failures
+        profileHydrationFallbackFromId = hydration.fallbackFromProfileId
         profileImporter = LocalDeviceProfileImporter()
         themeModeController = ThemeModeController(SharedPreferencesThemeModeStore(this))
         deviceRepository = AndroidBluetoothDeviceRepository(this, permissionController)
@@ -122,7 +124,14 @@ class MainActivity : ComponentActivity() {
             channels = activeProfile.channels.mapIndexed(::initialChannelState),
             themeMode = themeModeController.currentMode(),
         )
-        profileState = profileStateFor()
+        profileState = profileStateFor(
+            notice = hydration.fallbackFromProfileId?.let(::profileFallbackNotice),
+            noticeKind = if (hydration.fallbackFromProfileId != null) {
+                ArtisanStatusKind.WARNING
+            } else {
+                ArtisanStatusKind.INFO
+            },
+        )
 
         setContent {
             ArtisanTheme(mode = monitorState.themeMode) {
@@ -288,7 +297,7 @@ class MainActivity : ComponentActivity() {
     )
 
     private fun profileStateFor(
-        notice: String? = null,
+        notice: String? = profileHydrationFallbackFromId?.let(::profileFallbackNotice),
         noticeKind: ArtisanStatusKind = ArtisanStatusKind.INFO,
         importing: Boolean = false,
     ): ProfileUiState = ProfileUiState(
@@ -309,6 +318,9 @@ class MainActivity : ComponentActivity() {
         noticeKind = noticeKind,
         themeMode = monitorState.themeMode,
     )
+
+    private fun profileFallbackNotice(profileId: String): String =
+        "原設定檔「$profileId」不存在或失效，已改用內建 OLOMO"
 
     private fun profileErrorMessage(error: Throwable): String = when (error) {
         is DeviceProfileFormatException -> "設定檔格式錯誤：${error.message}"
