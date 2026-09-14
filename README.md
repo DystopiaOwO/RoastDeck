@@ -4,7 +4,7 @@ Android 行動版咖啡烘焙監控 App。目標不是綁定單一烘豆機或�
 
 目前第一個實作與驗證的裝置是 **OLOMO Artisan 公板**。OLOMO 同時是 App 在「尚未載入任何其他設定檔」時的內建預設 Profile。
 
-> 專案目前處於 **v0.1 PoC**。先用 OLOMO 驗證完整通訊鏈，但核心層不得寫死 OLOMO。
+> 專案目前以 **v0.1 Device / Protocol 基礎**為主，並已開始規劃 **v0.2 Roast Session / 烘焙核心功能**。完整 roadmap 見 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
 ## Profile 行為
 
@@ -23,7 +23,7 @@ App 維護一個目前啟用的 `activeProfile`：
 → 若該 Profile 無效或不存在，再 fallback 到 OLOMO
 ```
 
-搜尋裝置時，不是永遠搜尋 `OLOMO_*`；而是由目前 `activeProfile` 決定搜尋方式、Transport 與 matcher。
+搜尋裝置時，不是永遠搜尋 `OLOMO_*`；而是由目前 `activeProfile` 決定 Transport、discovery 與 matcher。
 
 ## 目標架構
 
@@ -31,7 +31,7 @@ App 維護一個目前啟用的 `activeProfile`：
 Android 手機 / 平板
     │
     ├─ Mobile UI
-    ├─ Roast / Device Session
+    ├─ Roast Session / Presentation
     ├─ Profile Registry / Active Profile Store
     ├─ Roaster Device Driver
     ├─ Protocol Client
@@ -43,51 +43,80 @@ Android 手機 / 平板
 ```text
 內建 OLOMO Profile
     ↓
+OLOMO Device Driver
+    ↓
 Modbus RTU Client
     ↓
 Bluetooth RFCOMM Transport
 ```
 
-未來可以載入其他 Bluetooth、BLE、USB Serial、TCP / WebSocket 或不同協議設備的 Profile，而不需要重寫 UI、Roast Engine 或既有 protocol parser。
+進入 v0.2 後，設備層只向上提供標準化 sample stream：
+
+```text
+Device Driver
+    ↓
+Standardized Sample Stream
+    ↓
+Roast Session Core
+    ├─ Live Chart
+    ├─ RoR Engine
+    ├─ Roast Events
+    └─ Persistence / History
+```
+
+未來可以加入其他 Bluetooth、BLE、USB Serial、TCP / WebSocket 或不同協議設備，而不需要重寫 Roast Session、圖表、RoR 或歷史資料核心。
 
 詳細分層見 [`docs/DEVICE_ARCHITECTURE.md`](docs/DEVICE_ARCHITECTURE.md)。
 
-## v0.1 範圍
+## v0.1 — OLOMO Bluetooth/Modbus PoC
 
-v0.1 只完成第一個可驗收 end-to-end path：
+v0.1 建立第一條可驗收的設備接入鏈：
 
 ```text
-Android → OLOMO Profile → Bluetooth Classic SPP → Modbus RTU → 兩路溫度
+Android → Device Profile → Bluetooth Classic SPP → Modbus RTU → Temperature Samples
 ```
 
-預計完成：
+範圍包含：
 
 - Android 專案骨架與 Bluetooth 權限
-- Device Profile 基礎資料模型
-- 內建 OLOMO Profile 作為 factory default
-- 保存 / 還原 `activeProfileId` 的基礎狀態管理
-- 搜尋流程由 active Profile 的 discovery 設定決定
+- Device Profile / Registry / `activeProfileId`
+- OLOMO factory-default Profile
+- 本機 JSON Profile Loader 與 validation
+- Device Profile 管理 / 匯入 UI
+- Profile-driven device discovery
 - RFCOMM / SPP 連線、斷線與重連
 - 通用 Modbus RTU Function Code 03 client
-- Modbus CRC16 與完整 response validation
-- OLOMO Profile 的雙 Slave / Register polling
+- Modbus CRC16 與 response validation
+- OLOMO 雙 Slave / Register polling
 - 原始 register value 與攝氏溫度顯示
-- Debug TX / RX HEX、response time、CRC 與錯誤資訊
-- 可產生 Android debug APK
+- Debug TX / RX HEX、latency、CRC 與錯誤資訊
+- OLOMO 實機 End-to-End 驗收與 Protocol Freeze
 
 v0.1 **不做**：
 
-- 完整的外部 Profile 匯入 UI
-- 第二種實機裝置 Driver
+- 第二種實機 Device Driver
 - 完整烘焙曲線
-- RoR 曲線
-- Charge / Turning Point / Dry End / First Crack / Drop
-- Development Ratio
-- 背景曲線
-- Artisan profile import/export
-- 資料庫與雲端同步
+- RoR
+- Roast Event 系統
+- Roast Session 歷史資料
+- 雲端同步
 - 火力、風門、轉速或 PID 控制
-- Wi-Fi / BLE bridge
+
+## v0.2 — Roast Session & Core Roasting Features
+
+v0.2 將設備 sample stream 轉成可實際使用的烘焙工作流程：
+
+- `ART-9` — Roast Session Core 與標準化 Sample Stream
+- `ART-10` — 即時 ET / BT 烘焙曲線
+- `ART-11` — RoR 計算引擎與 smoothing 策略
+- `ART-12` — Roast Event 系統
+- `ART-13` — Roast Session 本機持久化
+- `ART-14` — 烘焙歷史與歷史曲線檢視
+- `ART-15` — v0.2 整合驗收與 Release APK
+
+Roast Session Core 不得直接依賴 OLOMO、Bluetooth、Modbus 或 register。
+
+完整版本目標與依賴關係見 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
 ## Device Profile 原則
 
@@ -122,7 +151,7 @@ v0.1 **不做**：
 | Default scale | `0.1`（實機驗證） |
 | Initial polling | `3000 ms` |
 
-目前 **不要假定 Slave 1 / Slave 2 哪一個一定是 BT 或 ET**。第一次實機測試時以加熱單一探針確認 mapping，再更新 OLOMO Profile 預設值。
+目前 **不要假定 Slave 1 / Slave 2 哪一個一定是 BT 或 ET**。由 `ART-8` 的實機驗收確認 mapping、scale 與 SPP 行為，再更新 OLOMO Profile 規格。
 
 完整 OLOMO 資料見 [`docs/devices/OLOMO.md`](docs/devices/OLOMO.md)。
 
@@ -133,17 +162,17 @@ v0.1 **不做**：
 - GitHub：程式碼、branch、commit、PR、CI、review
 - Linear：需求拆解、驗收條件、依賴與進度
 - Linear Team：`Artisan Mobile`
+- Linear Project：`Artisan Mobile`
 - Issue prefix：`ART-`
 
-v0.1 milestone：**Device Framework + OLOMO Bluetooth/Modbus PoC**
+目前版本任務：
 
-目前任務：
+| Milestone | Issues |
+| --- | --- |
+| v0.1 — OLOMO Bluetooth/Modbus PoC | `ART-1` ～ `ART-8` |
+| v0.2 — Roast Session & Core Roasting Features | `ART-9` ～ `ART-15` |
 
-1. `ART-1` — Android 專案骨架、Bluetooth 權限、Device Profile / activeProfile 基礎
-2. `ART-2` — Bluetooth Classic SPP transport
-3. `ART-3` — 通用 Modbus RTU FC03 與 CRC16
-4. `ART-4` — Device Profile / Driver 串接與 OLOMO 雙通道輪詢
-5. `ART-5` — PoC 主畫面與 Debug 面板
+實際 Issue 狀態以 Linear 為準；GitHub 文件只維護版本目標與架構。
 
 開發流程與 branch / PR 規則見 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)。
 
@@ -152,17 +181,19 @@ v0.1 milestone：**Device Framework + OLOMO Bluetooth/Modbus PoC**
 - Kotlin
 - 原生 Android
 - `minSdk 26`
-- UI 預計使用 Jetpack Compose
-- Transport / Protocol / Device Driver / UI 分層
-- 不為 v0.1 加入 Firebase、Analytics、雲端或不必要的 `INTERNET` permission
+- Jetpack Compose
+- Transport / Protocol / Device Driver / Roast Session / UI 分層
+- 優先本機、離線可用
+- 未有需求前不加入 Firebase、Analytics、帳號、雲端或不必要的 `INTERNET` permission
 
 ## 文件
 
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — v0.1 / v0.2 Roadmap 與 Issue 依賴
 - [`docs/DEVICE_ARCHITECTURE.md`](docs/DEVICE_ARCHITECTURE.md) — 通用裝置分層、Profile 啟用與擴充原則
-- [`docs/devices/OLOMO.md`](docs/devices/OLOMO.md) — 第一個 OLOMO Device Profile 規格
+- [`docs/devices/OLOMO.md`](docs/devices/OLOMO.md) — OLOMO Device Profile 規格
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — GitHub + Linear 開發流程
 - [`AGENTS.md`](AGENTS.md) — Codex / coding agent 執行規則
 
-## 狀態
+## 目前狀態
 
-ART-1 已完成 Android 專案骨架、Bluetooth 權限流程、Device Profile Registry、`activeProfileId` 持久化，以及由 active Profile 驅動的已配對裝置搜尋。內建 OLOMO Profile 作為 factory default。
+Device / Protocol 基礎已完成 `ART-1` ～ `ART-6`；後續依 Linear Roadmap 繼續完成 Profile 管理、OLOMO 實機驗收，再進入 v0.2 Roast Session 核心功能。
