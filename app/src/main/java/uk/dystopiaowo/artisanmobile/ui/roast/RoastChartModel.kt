@@ -87,11 +87,88 @@ object RoastChartModelFactory {
         maxPoints: Int,
     ): List<RoastChartPoint> {
         if (points.size <= maxPoints) return points
-        if (maxPoints == 1) return listOf(points.last())
+        val nullMarkers = mutableListOf<RoastChartPoint>()
+        val segments = mutableListOf<List<RoastChartPoint>>()
+        var currentSegment = mutableListOf<RoastChartPoint>()
+        var inNullRun = false
+        points.forEach { point ->
+            if (point.value == null) {
+                if (!inNullRun) nullMarkers += point
+                if (currentSegment.isNotEmpty()) {
+                    segments += currentSegment
+                    currentSegment = mutableListOf()
+                }
+                inNullRun = true
+            } else {
+                currentSegment += point
+                inNullRun = false
+            }
+        }
+        if (currentSegment.isNotEmpty()) segments += currentSegment
+
+        if (nullMarkers.size >= maxPoints) {
+            return takeEvenly(nullMarkers, maxPoints)
+        }
+
+        val budgets = allocateBudgets(
+            sizes = segments.map(List<RoastChartPoint>::size),
+            budget = maxPoints - nullMarkers.size,
+        )
+        val sampledSegments = segments.mapIndexed { index, segment ->
+            takeEvenly(segment, budgets[index])
+        }
+
+        val result = mutableListOf<RoastChartPoint>()
+        var segmentIndex = 0
+        var isInNullRun = false
+        points.forEach { point ->
+            if (point.value == null) {
+                if (!isInNullRun) result += point
+                isInNullRun = true
+            } else if (isInNullRun || result.isEmpty()) {
+                result += sampledSegments[segmentIndex++]
+                isInNullRun = false
+            }
+        }
+        return result
+    }
+
+    private fun allocateBudgets(sizes: List<Int>, budget: Int): List<Int> {
+        if (sizes.isEmpty() || budget <= 0) return sizes.map { 0 }
+        val allocations = IntArray(sizes.size)
+        var remaining = budget
+        sizes.forEachIndexed { index, size ->
+            val minimum = minOf(2, size)
+            if (remaining >= minimum) {
+                allocations[index] = minimum
+                remaining -= minimum
+            }
+        }
+        while (remaining > 0) {
+            var allocated = false
+            allocations.indices.forEach { index ->
+                if (remaining > 0 && allocations[index] < sizes[index]) {
+                    allocations[index]++
+                    remaining--
+                    allocated = true
+                }
+            }
+            if (!allocated) break
+        }
+        return allocations.toList()
+    }
+
+    private fun takeEvenly(
+        points: List<RoastChartPoint>,
+        count: Int,
+    ): List<RoastChartPoint> {
+        if (count <= 0 || points.isEmpty()) return emptyList()
+        if (points.size <= count) return points
+        if (count == 1) return listOf(points.first())
 
         val lastIndex = points.lastIndex
-        return List(maxPoints) { outputIndex ->
-            val sourceIndex = (outputIndex.toDouble() * lastIndex / (maxPoints - 1))
+        return List(count) { outputIndex ->
+            val sourceIndex = (outputIndex.toDouble() * lastIndex / (count - 1))
                 .toInt()
             points[sourceIndex]
         }

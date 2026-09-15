@@ -82,7 +82,49 @@ public class RoastChartModelTest {
         assertEquals(9_999_000L, model.getElapsedMillis());
         assertEquals(0L, model.getSeries().get(0).getPoints().get(0).getElapsedMillis());
         assertEquals(9_999_000L, model.getSeries().get(0).getPoints().get(499).getElapsedMillis());
-        assertEquals(500, model.getSeries().get(1).getPoints().size());
+        assertEquals(1, model.getSeries().get(1).getPoints().size());
+        assertNull(model.getSeries().get(1).getPoints().get(0).getValue());
+    }
+
+    @Test
+    public void downsamplesWithoutErasingAValueGap() {
+        List<RoastSessionSample> samples = new ArrayList<>();
+        for (int index = 0; index < 1_000; index++) {
+            Double value = index == 17 ? null : 100.0 + index;
+            String error = index == 17 ? "timeout" : null;
+            samples.add(new RoastSessionSample(
+                    1_000L + index * 1_000L,
+                    index * 1_000L,
+                    Collections.singletonList(new RoastChannelReading("et", value, "°C", error))
+            ));
+        }
+
+        RoastChartModel model = RoastChartModelFactory.INSTANCE.create(
+                new RoastSessionSnapshot(
+                        RoastSessionStatus.RUNNING,
+                        PROFILE,
+                        1_000L,
+                        null,
+                        999_000L,
+                        samples
+                ),
+                Collections.singletonList(CHANNELS.get(0)),
+                50
+        );
+
+        List<RoastChartPoint> points = model.getSeries().get(0).getPoints();
+        int gapIndex = -1;
+        for (int index = 0; index < points.size(); index++) {
+            if (points.get(index).getValue() == null) {
+                gapIndex = index;
+                break;
+            }
+        }
+
+        assertEquals(50, points.size());
+        assertEquals(17_000L, points.get(gapIndex).getElapsedMillis());
+        assertEquals(Double.valueOf(116.0), points.get(gapIndex - 1).getValue());
+        assertEquals(Double.valueOf(118.0), points.get(gapIndex + 1).getValue());
     }
 
     @Test
