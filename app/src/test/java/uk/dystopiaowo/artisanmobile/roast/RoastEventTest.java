@@ -62,13 +62,11 @@ public class RoastEventTest {
     public void preventsDuplicateBuiltInTypesAndSupportsUpdateAndDelete() {
         RoastSessionSnapshot session = runningSession();
         RoastEventStore store = new RoastEventStore();
-        RoastEvent charge = store.addEvent(session, RoastEventTypes.CHARGE, 2_000L);
+        RoastEventType counterfeitCharge = new RoastEventType("charge", "投豆", true);
+        assertThrowsIllegalArgument(() -> store.addEvent(session, counterfeitCharge, 1_500L));
 
-        try {
-            store.addEvent(session, RoastEventTypes.CHARGE, 3_000L);
-        } catch (IllegalArgumentException expected) {
-            // Expected: built-in milestones are unique within a session.
-        }
+        RoastEvent charge = store.addEvent(session, RoastEventTypes.CHARGE, 2_000L);
+        assertThrowsIllegalArgument(() -> store.addEvent(session, RoastEventTypes.CHARGE, 3_000L));
 
         RoastEvent updated = store.updateEvent(
                 session,
@@ -135,5 +133,14 @@ public class RoastEventTest {
             return;
         }
         throw new AssertionError("Expected IllegalStateException");
+    }
+
+    private static void assertThrowsIllegalArgument(Runnable operation) {
+        try {
+            operation.run();
+        } catch (IllegalArgumentException expected) {
+            return;
+        }
+        throw new AssertionError("Expected IllegalArgumentException");
     }
 }

@@ -29,7 +29,9 @@ Drop / 出豆
 ```
 
 內建事件在同一個 event store 內只能出現一次，避免重複點擊造成重複
-milestone。Custom Event 以 `custom:<id>` 命名空間建立，預設允許重複。
+milestone。Store 只接受 `RoastEventTypes` 提供的 canonical built-in instance，
+不採信呼叫端自行建立的同名 type 或 `allowsMultiple` 值。Custom Event 以
+`custom:<id>` 命名空間建立，預設允許重複，不能偽裝成 built-in id。
 
 ## 操作規則
 

@@ -98,6 +98,7 @@ class RoastEventStore {
     private var current: List<RoastEvent> = emptyList()
     private val observers = linkedSetOf<RoastEventObserver>()
     private var nextEventNumber = 1L
+    private val canonicalBuiltInTypes = RoastEventTypes.BUILT_IN.associateBy { it.id }
 
     fun snapshot(): List<RoastEvent> = synchronized(lock) { current }
 
@@ -192,7 +193,19 @@ class RoastEventStore {
     }
 
     private fun requireCanAdd(type: RoastEventType, excludingEventId: String? = null) {
-        require(type.allowsMultiple || current.none {
+        val canonicalBuiltInType = canonicalBuiltInTypes[type.id]
+        if (canonicalBuiltInType != null) {
+            require(type === canonicalBuiltInType) {
+                "built-in event type must use its canonical instance: ${type.id}"
+            }
+        } else {
+            require(type.id.startsWith("custom:") && type.allowsMultiple) {
+                "event type must be a built-in type or a custom type"
+            }
+        }
+
+        val allowsMultiple = canonicalBuiltInType?.allowsMultiple ?: true
+        require(allowsMultiple || current.none {
             it.type.id == type.id && it.id != excludingEventId
         }) {
             "event type already exists: ${type.id}"
