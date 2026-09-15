@@ -57,6 +57,7 @@ import uk.dystopiaowo.artisanmobile.ui.profile.ProfileOptionUiState
 import uk.dystopiaowo.artisanmobile.ui.profile.ProfileScreen
 import uk.dystopiaowo.artisanmobile.ui.profile.ProfileUiState
 import uk.dystopiaowo.artisanmobile.ui.roast.RoastSessionViewModel
+import uk.dystopiaowo.artisanmobile.ui.roast.RoastChartChannelDefinition
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanStatusKind
 import uk.dystopiaowo.artisanmobile.ui.theme.ArtisanTheme
 import uk.dystopiaowo.artisanmobile.ui.theme.SharedPreferencesThemeModeStore
@@ -177,6 +178,7 @@ class MainActivity : ComponentActivity() {
                         onThemeModeSelected = ::selectThemeMode,
                         onProfileManagement = ::showProfiles,
                         roastSession = roastSessionState,
+                        roastChartChannels = roastChartChannelDefinitions(),
                         onStartRoastSession = ::startRoastSession,
                         onStopRoastSession = ::stopRoastSession,
                     )
@@ -345,6 +347,23 @@ class MainActivity : ComponentActivity() {
         channels = activeProfile.channels.mapIndexed(::initialChannelState),
         themeMode = monitorState.themeMode,
     )
+
+    private fun roastChartChannelDefinitions(): List<RoastChartChannelDefinition> =
+        activeProfile.channels.take(2).mapIndexed { index, channel ->
+            RoastChartChannelDefinition(
+                channelId = channel.id,
+                label = channelSemanticLabel(channel.id, index),
+                unit = channel.unit,
+            )
+        }
+
+    private fun channelSemanticLabel(channelId: String, index: Int): String = when (
+        channelId.trim().lowercase(Locale.US)
+    ) {
+        "et", "environment", "environment-temperature", "environment_temperature" -> "環境溫度（ET）"
+        "bt", "bean", "bean-temperature", "bean_temperature" -> "豆溫（BT）"
+        else -> "Channel ${index + 1}"
+    }
 
     private fun profileStateFor(
         notice: String? = profileHydrationFallbackFromId?.let(::profileFallbackNotice),

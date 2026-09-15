@@ -30,6 +30,8 @@ import uk.dystopiaowo.artisanmobile.ui.components.ArtisanStatusKind
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanSurface
 import uk.dystopiaowo.artisanmobile.ui.theme.ArtisanTheme
 import uk.dystopiaowo.artisanmobile.ui.theme.ThemeMode
+import uk.dystopiaowo.artisanmobile.ui.roast.RoastChart
+import uk.dystopiaowo.artisanmobile.ui.roast.RoastChartChannelDefinition
 
 enum class MonitorConnectionUiState {
     DISCONNECTED,
@@ -85,6 +87,7 @@ fun MonitorScreen(
     onThemeModeSelected: (ThemeMode) -> Unit,
     onProfileManagement: () -> Unit,
     roastSession: RoastSessionSnapshot,
+    roastChartChannels: List<RoastChartChannelDefinition>,
     onStartRoastSession: () -> Unit,
     onStopRoastSession: () -> Unit,
     debug: MonitorDebugUiState,
@@ -164,7 +167,7 @@ fun MonitorScreen(
 
             ArtisanSection(
                 title = "烘焙 Session",
-                supportingText = "接收標準化 sample；目前不包含曲線、RoR 或歷史儲存",
+                supportingText = "接收標準化 sample；即時曲線顯示於下方",
             ) {
                 val sessionKind = when (roastSession.status) {
                     RoastSessionStatus.IDLE -> ArtisanStatusKind.INFO
@@ -216,6 +219,14 @@ fun MonitorScreen(
                         modifier = Modifier.weight(1f),
                     )
                 }
+            }
+
+            if (roastSession.status == RoastSessionStatus.RUNNING || roastSession.samples.isNotEmpty()) {
+                RoastChart(
+                    snapshot = roastSession,
+                    channels = roastChartChannels,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             state.channels.filter { it.error != null }.forEach { channel ->
