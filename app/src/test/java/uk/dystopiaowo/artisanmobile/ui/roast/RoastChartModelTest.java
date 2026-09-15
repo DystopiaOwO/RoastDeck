@@ -2,6 +2,7 @@ package uk.dystopiaowo.artisanmobile.ui.roast;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -125,6 +126,44 @@ public class RoastChartModelTest {
         assertEquals(17_000L, points.get(gapIndex).getElapsedMillis());
         assertEquals(Double.valueOf(116.0), points.get(gapIndex - 1).getValue());
         assertEquals(Double.valueOf(118.0), points.get(gapIndex + 1).getValue());
+    }
+
+    @Test
+    public void manyAlternatingGapsRetainValuesAndFullTimeline() {
+        List<RoastSessionSample> samples = new ArrayList<>();
+        for (int index = 0; index < 1_200; index++) {
+            boolean timedOut = index % 2 == 1;
+            samples.add(new RoastSessionSample(
+                    1_000L + index * 1_000L,
+                    index * 1_000L,
+                    Collections.singletonList(new RoastChannelReading(
+                            "et",
+                            timedOut ? null : 100.0 + index,
+                            "°C",
+                            timedOut ? "timeout" : null
+                    ))
+            ));
+        }
+
+        RoastChartModel model = RoastChartModelFactory.INSTANCE.create(
+                new RoastSessionSnapshot(
+                        RoastSessionStatus.RUNNING,
+                        PROFILE,
+                        1_000L,
+                        null,
+                        1_199_000L,
+                        samples
+                ),
+                Collections.singletonList(CHANNELS.get(0)),
+                500
+        );
+
+        List<RoastChartPoint> points = model.getSeries().get(0).getPoints();
+        assertEquals(500, points.size());
+        assertEquals(0L, points.get(0).getElapsedMillis());
+        assertEquals(1_199_000L, points.get(points.size() - 1).getElapsedMillis());
+        assertTrue(points.stream().anyMatch(point -> point.getValue() == null));
+        assertTrue(points.stream().anyMatch(point -> point.getValue() != null));
     }
 
     @Test

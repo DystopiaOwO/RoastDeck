@@ -87,13 +87,15 @@ object RoastChartModelFactory {
         maxPoints: Int,
     ): List<RoastChartPoint> {
         if (points.size <= maxPoints) return points
-        val nullMarkers = mutableListOf<RoastChartPoint>()
+        val nullMarkerIndices = mutableListOf<Int>()
         val segments = mutableListOf<List<RoastChartPoint>>()
         var currentSegment = mutableListOf<RoastChartPoint>()
         var inNullRun = false
-        points.forEach { point ->
+        points.forEachIndexed { index, point ->
             if (point.value == null) {
-                if (!inNullRun) nullMarkers += point
+                if (!inNullRun) {
+                    nullMarkerIndices += index
+                }
                 if (currentSegment.isNotEmpty()) {
                     segments += currentSegment
                     currentSegment = mutableListOf()
@@ -106,13 +108,13 @@ object RoastChartModelFactory {
         }
         if (currentSegment.isNotEmpty()) segments += currentSegment
 
-        if (nullMarkers.size >= maxPoints) {
-            return takeEvenly(nullMarkers, maxPoints)
+        if (nullMarkerIndices.size >= maxPoints) {
+            return downsampleWithManyGaps(points, nullMarkerIndices, maxPoints)
         }
 
         val budgets = allocateBudgets(
             sizes = segments.map(List<RoastChartPoint>::size),
-            budget = maxPoints - nullMarkers.size,
+            budget = maxPoints - nullMarkerIndices.size,
         )
         val sampledSegments = segments.mapIndexed { index, segment ->
             takeEvenly(segment, budgets[index])
@@ -131,6 +133,40 @@ object RoastChartModelFactory {
             }
         }
         return result
+    }
+
+    /**
+     * Keeps a compact representation when gaps alone would consume the whole
+     * drawing budget. A chart still needs a valid value and a null marker to
+     * communicate both the signal and its interruptions, while the endpoints
+     * preserve the session time range.
+     */
+    private fun downsampleWithManyGaps(
+        points: List<RoastChartPoint>,
+        nullMarkerIndices: List<Int>,
+        maxPoints: Int,
+    ): List<RoastChartPoint> {
+        val validIndices = points.indices.filter { points[it].value != null }
+        if (validIndices.isEmpty()) return takeEvenly(points, maxPoints)
+
+        val requiredIndices = linkedSetOf<Int>()
+        requiredIndices += points.indices.first()
+        requiredIndices += points.lastIndex
+        if (requiredIndices.none { points[it].value != null }) {
+            requiredIndices += validIndices.first()
+        }
+        if (requiredIndices.none { points[it].value == null }) {
+            requiredIndices += nullMarkerIndices.first()
+        }
+
+        val selectedRequired = requiredIndices.take(maxPoints)
+        val remainingBudget = maxPoints - selectedRequired.size
+        val remainingIndices = points.indices.filterNot { it in selectedRequired }
+        val sampledRemaining = takeEvenlyIndices(remainingIndices, remainingBudget)
+
+        return (selectedRequired + sampledRemaining)
+            .sorted()
+            .map(points::get)
     }
 
     private fun allocateBudgets(sizes: List<Int>, budget: Int): List<Int> {
@@ -171,6 +207,22 @@ object RoastChartModelFactory {
             val sourceIndex = (outputIndex.toDouble() * lastIndex / (count - 1))
                 .toInt()
             points[sourceIndex]
+        }
+    }
+
+    private fun takeEvenlyIndices(
+        indices: List<Int>,
+        count: Int,
+    ): List<Int> {
+        if (count <= 0 || indices.isEmpty()) return emptyList()
+        if (indices.size <= count) return indices
+        if (count == 1) return listOf(indices.first())
+
+        val lastIndex = indices.lastIndex
+        return List(count) { outputIndex ->
+            val sourceIndex = (outputIndex.toDouble() * lastIndex / (count - 1))
+                .toInt()
+            indices[sourceIndex]
         }
     }
 }
