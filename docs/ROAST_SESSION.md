@@ -43,4 +43,5 @@ Session 只保存呼叫端提供的 `profileId` 與 `profileVersion`，不持有
 
 `RoastSessionViewModel` 持有 Session instance，`MonitorScreen` 觀察 immutable
 `RoastSessionSnapshot`，目前顯示 lifecycle、Profile metadata、最新 sample 與
-sample count。曲線、RoR、事件與永久儲存分別由 ART-10～ART-13 處理。
+sample count。ART-10 的即時曲線另外以 presentation model 消費這個 snapshot；
+RoR、事件與永久儲存分別由 ART-11～ART-13 處理。
