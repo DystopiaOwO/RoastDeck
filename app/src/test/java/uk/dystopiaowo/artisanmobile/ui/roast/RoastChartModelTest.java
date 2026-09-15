@@ -167,6 +167,43 @@ public class RoastChartModelTest {
     }
 
     @Test
+    public void limitedValidBudgetStillRepresentsLaterSegments() {
+        List<RoastSessionSample> samples = new ArrayList<>();
+        for (int index = 0; index < 13; index++) {
+            boolean timedOut = index % 2 == 1;
+            samples.add(new RoastSessionSample(
+                    1_000L + index * 1_000L,
+                    index * 1_000L,
+                    Collections.singletonList(new RoastChannelReading(
+                            "et",
+                            timedOut ? null : 100.0 + index,
+                            "°C",
+                            timedOut ? "timeout" : null
+                    ))
+            ));
+        }
+
+        RoastChartModel model = RoastChartModelFactory.INSTANCE.create(
+                new RoastSessionSnapshot(
+                        RoastSessionStatus.RUNNING,
+                        PROFILE,
+                        1_000L,
+                        null,
+                        12_000L,
+                        samples
+                ),
+                Collections.singletonList(CHANNELS.get(0)),
+                10
+        );
+
+        List<RoastChartPoint> points = model.getSeries().get(0).getPoints();
+        assertEquals(10, points.size());
+        assertEquals(0L, points.get(0).getElapsedMillis());
+        assertEquals(12_000L, points.get(points.size() - 1).getElapsedMillis());
+        assertEquals(Double.valueOf(112.0), points.get(points.size() - 1).getValue());
+    }
+
+    @Test
     public void emptySnapshotDoesNotInventValues() {
         RoastChartModel model = RoastChartModelFactory.INSTANCE.create(
                 new RoastSessionSnapshot(

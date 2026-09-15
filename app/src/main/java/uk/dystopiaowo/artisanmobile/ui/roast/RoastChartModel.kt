@@ -123,13 +123,16 @@ object RoastChartModelFactory {
         val result = mutableListOf<RoastChartPoint>()
         var segmentIndex = 0
         var isInNullRun = false
+        var hasStartedValidRun = false
         points.forEach { point ->
             if (point.value == null) {
                 if (!isInNullRun) result += point
                 isInNullRun = true
-            } else if (isInNullRun || result.isEmpty()) {
+                hasStartedValidRun = false
+            } else if (!hasStartedValidRun) {
                 result += sampledSegments[segmentIndex++]
                 isInNullRun = false
+                hasStartedValidRun = true
             }
         }
         return result
@@ -173,23 +176,25 @@ object RoastChartModelFactory {
         if (sizes.isEmpty() || budget <= 0) return sizes.map { 0 }
         val allocations = IntArray(sizes.size)
         var remaining = budget
-        sizes.forEachIndexed { index, size ->
-            val minimum = minOf(2, size)
-            if (remaining >= minimum) {
-                allocations[index] = minimum
-                remaining -= minimum
-            }
+
+        val nonEmptySegments = sizes.indices.filter { sizes[it] > 0 }
+        val initialCount = minOf(remaining, nonEmptySegments.size)
+        takeEvenlyIndices(nonEmptySegments, initialCount).forEach { index ->
+            allocations[index] = 1
         }
+        remaining -= initialCount
+
         while (remaining > 0) {
-            var allocated = false
-            allocations.indices.forEach { index ->
-                if (remaining > 0 && allocations[index] < sizes[index]) {
-                    allocations[index]++
-                    remaining--
-                    allocated = true
-                }
+            val expandableSegments = sizes.indices.filter {
+                allocations[it] < sizes[it]
             }
-            if (!allocated) break
+            if (expandableSegments.isEmpty()) break
+
+            val allocationCount = minOf(remaining, expandableSegments.size)
+            takeEvenlyIndices(expandableSegments, allocationCount).forEach { index ->
+                allocations[index]++
+            }
+            remaining -= allocationCount
         }
         return allocations.toList()
     }
