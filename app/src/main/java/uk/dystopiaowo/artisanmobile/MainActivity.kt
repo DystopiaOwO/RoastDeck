@@ -26,6 +26,7 @@ import uk.dystopiaowo.artisanmobile.profile.DeviceProfile
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileHydrator
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileImportException
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileJsonCodec
+import uk.dystopiaowo.artisanmobile.profile.DeviceProfileRevision
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileRegistry
 import uk.dystopiaowo.artisanmobile.profile.ImportedDeviceProfile
 import uk.dystopiaowo.artisanmobile.profile.LocalDeviceProfileImporter
@@ -328,7 +329,7 @@ class MainActivity : ComponentActivity() {
         roastSession.start(
             profile = RoastProfileMetadata(
                 profileId = activeProfile.id,
-                profileVersion = DeviceProfileJsonCodec.currentSchemaVersion().toString(),
+                profileVersion = DeviceProfileRevision.fingerprint(activeProfile),
             ),
         )
         monitorState = monitorState.copy(notice = "已開始烘焙 Session")

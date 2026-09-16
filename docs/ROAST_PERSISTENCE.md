@@ -14,7 +14,7 @@ internal files directory；未來可以替換成 Room 或其他本機 implementa
 
 - `sessionId`
 - STOPPED Session snapshot：start/end time、duration (`elapsedMillis`)、profile
-  id/version snapshot、sample time series
+  id 與 active Profile content fingerprint revision snapshot、sample time series
 - `channelMetadata`：每個 channel 的 id 與 unit
 - `events`：事件 id/type/timestamp/elapsed、temperature snapshot、note
 

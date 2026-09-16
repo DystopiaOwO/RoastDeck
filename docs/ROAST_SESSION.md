@@ -37,7 +37,9 @@ IDLE → RUNNING → STOPPED
 
 Session 只保存呼叫端提供的 `profileId` 與 `profileVersion`，不持有
 `DeviceProfile` 或 registry 參照。這讓後續 persistence / history 可以保存
-啟動當下的身份快照，不受目前 active Profile 是否仍存在影響。
+啟動當下的身份快照，不受目前 active Profile 是否仍存在影響。App 在 Session
+start 時以完整 active Profile 內容產生穩定的 SHA-256 revision fingerprint；
+這不是 `DeviceProfileJsonCodec` 的 JSON schema version。
 
 ## UI observation
 
