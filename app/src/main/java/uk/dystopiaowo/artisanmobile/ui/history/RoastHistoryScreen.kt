@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -51,59 +52,64 @@ fun RoastHistoryScreen(
     }
 
     val colors = ArtisanTheme.colors
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(ArtisanTheme.tokens.spacing.screen),
-        verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = colors.background,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(ArtisanTheme.tokens.spacing.screen),
+            verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
         ) {
-            ArtisanAction(
-                label = "返回監控",
-                onClick = onBackToMonitor,
-                emphasis = ArtisanActionEmphasis.SECONDARY,
-                modifier = Modifier.weight(1f),
-            )
-            ArtisanAction(
-                label = "重新整理",
-                onClick = onReload,
-                emphasis = ArtisanActionEmphasis.SECONDARY,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        ArtisanSection(
-            title = "烘焙歷史",
-            supportingText = "離線查看已完成的 Roast Session；不需要連接烘豆機。",
-        ) {
-            if (state.loading) {
-                ArtisanStatus("正在載入歷史…", ArtisanStatusKind.INFO)
-            } else if (state.sessions.isEmpty()) {
-                ArtisanStatus(
-                    label = "目前沒有已保存的烘焙紀錄",
-                    kind = ArtisanStatusKind.INFO,
-                    detail = "完成一次烘焙 Session 後，紀錄會出現在這裡。",
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
+            ) {
+                ArtisanAction(
+                    label = "返回監控",
+                    onClick = onBackToMonitor,
+                    emphasis = ArtisanActionEmphasis.SECONDARY,
+                    modifier = Modifier.weight(1f),
                 )
-            } else {
-                state.sessions.forEach { item ->
-                    HistoryListRow(item = item, onClick = { onOpenSession(item.sessionId) })
-                    Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
+                ArtisanAction(
+                    label = "重新整理",
+                    onClick = onReload,
+                    emphasis = ArtisanActionEmphasis.SECONDARY,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            ArtisanSection(
+                title = "烘焙歷史",
+                supportingText = "離線查看已完成的 Roast Session；不需要連接烘豆機。",
+            ) {
+                if (state.loading) {
+                    ArtisanStatus("正在載入歷史…", ArtisanStatusKind.INFO)
+                } else if (state.sessions.isEmpty()) {
+                    ArtisanStatus(
+                        label = "目前沒有已保存的烘焙紀錄",
+                        kind = ArtisanStatusKind.INFO,
+                        detail = "完成一次烘焙 Session 後，紀錄會出現在這裡。",
+                    )
+                } else {
+                    state.sessions.forEach { item ->
+                        HistoryListRow(item = item, onClick = { onOpenSession(item.sessionId) })
+                        Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
+                    }
+                }
+                state.errorMessage?.let { message ->
+                    Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
+                    ArtisanStatus(message, ArtisanStatusKind.ERROR)
                 }
             }
-            state.errorMessage?.let { message ->
-                Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                ArtisanStatus(message, ArtisanStatusKind.ERROR)
-            }
+            ThemeModePicker(themeMode = themeMode, onSelected = onThemeModeSelected)
+            Text(
+                text = "歷史資料只讀取保存的 Profile / channel snapshot；目前 Registry 或裝置狀態變更不會影響既有紀錄。",
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
-        ThemeModePicker(themeMode = themeMode, onSelected = onThemeModeSelected)
-        Text(
-            text = "歷史資料只讀取保存的 Profile / channel snapshot；目前 Registry 或裝置狀態變更不會影響既有紀錄。",
-            color = colors.textSecondary,
-            style = MaterialTheme.typography.bodySmall,
-        )
     }
 }
 
@@ -137,34 +143,39 @@ private fun HistoryListRow(item: RoastHistoryListItem, onClick: () -> Unit) {
 private fun RoastHistoryDetailScreen(detail: RoastHistoryDetail, onBack: () -> Unit) {
     val record = detail.record
     val profile = requireNotNull(record.snapshot.profile)
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(ArtisanTheme.tokens.spacing.screen),
-        verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = ArtisanTheme.colors.background,
     ) {
-        ArtisanAction("返回歷史清單", onBack, emphasis = ArtisanActionEmphasis.SECONDARY)
-        ArtisanSection(
-            title = "烘焙紀錄",
-            supportingText = formatDateTime(requireNotNull(record.snapshot.startTimeMillis)),
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(ArtisanTheme.tokens.spacing.screen),
+            verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
         ) {
-            ArtisanStatus("已完成", ArtisanStatusKind.CONNECTED, "時長 ${elapsedLabel(record.snapshot.elapsedMillis)}")
-            Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-            Text("Session ID：${record.sessionId}", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
-            Text("Profile：${profile.profileId}", color = ArtisanTheme.colors.textPrimary, style = MaterialTheme.typography.bodyMedium)
-            Text("Profile revision：${profile.profileVersion}", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
-            Text("Channels：${record.channelMetadata.joinToString("、") { it.channelId }}", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+            ArtisanAction("返回歷史清單", onBack, emphasis = ArtisanActionEmphasis.SECONDARY)
+            ArtisanSection(
+                title = "烘焙紀錄",
+                supportingText = formatDateTime(requireNotNull(record.snapshot.startTimeMillis)),
+            ) {
+                ArtisanStatus("已完成", ArtisanStatusKind.CONNECTED, "時長 ${elapsedLabel(record.snapshot.elapsedMillis)}")
+                Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
+                Text("Session ID：${record.sessionId}", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("Profile：${profile.profileId}", color = ArtisanTheme.colors.textPrimary, style = MaterialTheme.typography.bodyMedium)
+                Text("Profile revision：${profile.profileVersion}", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("Channels：${record.channelMetadata.joinToString("、") { it.channelId }}", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+            }
+            RoastChart(
+                snapshot = record.snapshot,
+                channels = detail.chartChannels,
+                modifier = Modifier.fillMaxWidth(),
+                title = "歷史溫度曲線",
+                supportingText = "從保存的 sample 時間序列重建；不需要實機連線。",
+            )
+            RateOfRiseSummary(detail)
+            EventSummary(record.events)
         }
-        RoastChart(
-            snapshot = record.snapshot,
-            channels = detail.chartChannels,
-            modifier = Modifier.fillMaxWidth(),
-            title = "歷史溫度曲線",
-            supportingText = "從保存的 sample 時間序列重建；不需要實機連線。",
-        )
-        RateOfRiseSummary(detail)
-        EventSummary(record.events)
     }
 }
 
