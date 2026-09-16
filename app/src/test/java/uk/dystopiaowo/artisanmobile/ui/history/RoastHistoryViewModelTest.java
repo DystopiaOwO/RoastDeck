@@ -72,6 +72,19 @@ public class RoastHistoryViewModelTest {
         assertEquals(1, viewModel.state().getDetail().getRecord().getEvents().size());
     }
 
+    @Test
+    public void closesDetailWithoutChangingLoadedSessionList() {
+        RoastSessionRecord record = record();
+        RoastHistoryViewModel viewModel = new RoastHistoryViewModel(DIRECT_EXECUTOR);
+        viewModel.bind(new InMemoryRepository(Collections.singletonList(record), null));
+        viewModel.openSession(record.getSessionId());
+
+        viewModel.closeDetail();
+
+        assertNull(viewModel.state().getDetail());
+        assertEquals(1, viewModel.state().getSessions().size());
+    }
+
     private RoastSessionRecord record() {
         RoastSessionSnapshot snapshot = new RoastSessionSnapshot(
                 RoastSessionStatus.STOPPED,

@@ -130,7 +130,11 @@ class MainActivity : ComponentActivity() {
                 if (showingProfileManager) {
                     showMonitor()
                 } else if (showingHistory) {
-                    showMonitor()
+                    if (historyState.detail != null) {
+                        roastHistoryViewModel.closeDetail()
+                    } else {
+                        showMonitor()
+                    }
                 } else {
                     finish()
                 }
@@ -270,6 +274,7 @@ class MainActivity : ComponentActivity() {
     private fun showHistory() {
         showingProfileManager = false
         showingHistory = true
+        roastHistoryViewModel.closeDetail()
         roastHistoryViewModel.reload()
     }
 
