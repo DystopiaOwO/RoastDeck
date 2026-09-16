@@ -101,14 +101,9 @@ class SQLiteRoastJournalRepository(context: Context) : RoastJournalRepository {
                 cursor.getInt(0)
             }
             insertSample(db, sessionId, ordinal, sample, debug)
-            db.update(
-                "roast_sessions",
-                ContentValues().apply {
-                    put("elapsed_ms", sample.elapsedMillis)
-                    put("updated_at_ms", System.currentTimeMillis())
-                },
-                "session_id = ?",
-                arrayOf(sessionId),
+            db.execSQL(
+                "UPDATE roast_sessions SET elapsed_ms = MAX(elapsed_ms, ?), updated_at_ms = ? WHERE session_id = ?",
+                arrayOf(sample.elapsedMillis, System.currentTimeMillis(), sessionId),
             )
             db.setTransactionSuccessful()
         } finally {
@@ -148,19 +143,35 @@ class SQLiteRoastJournalRepository(context: Context) : RoastJournalRepository {
     ): RoastSessionSaveResult = result(sessionId) {
         require(stoppedSnapshot.status == RoastSessionStatus.STOPPED) { "finish requires STOPPED snapshot" }
         val db = helper.writableDatabase
-        requireRunning(db, sessionId)
-        val count = db.update(
-            "roast_sessions",
-            ContentValues().apply {
-                put("status", RoastSessionStatus.STOPPED.name)
-                put("end_time_ms", requireNotNull(stoppedSnapshot.endTimeMillis))
-                put("elapsed_ms", stoppedSnapshot.elapsedMillis)
-                put("updated_at_ms", System.currentTimeMillis())
-            },
-            "session_id = ?",
-            arrayOf(sessionId),
-        )
-        check(count == 1) { "session not found: $sessionId" }
+        db.beginTransaction()
+        try {
+            requireRunning(db, sessionId)
+            val persistedSampleCount = db.rawQuery(
+                "SELECT COUNT(*) FROM roast_samples WHERE session_id = ?",
+                arrayOf(sessionId),
+            ).use { cursor ->
+                check(cursor.moveToFirst())
+                cursor.getInt(0)
+            }
+            check(persistedSampleCount == stoppedSnapshot.samples.size) {
+                "sample persistence incomplete: expected ${stoppedSnapshot.samples.size}, found $persistedSampleCount"
+            }
+            val count = db.update(
+                "roast_sessions",
+                ContentValues().apply {
+                    put("status", RoastSessionStatus.STOPPED.name)
+                    put("end_time_ms", requireNotNull(stoppedSnapshot.endTimeMillis))
+                    put("elapsed_ms", stoppedSnapshot.elapsedMillis)
+                    put("updated_at_ms", System.currentTimeMillis())
+                },
+                "session_id = ?",
+                arrayOf(sessionId),
+            )
+            check(count == 1) { "session not found: $sessionId" }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     @Synchronized

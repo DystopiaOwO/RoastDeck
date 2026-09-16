@@ -1,6 +1,17 @@
 package uk.dystopiaowo.artisanmobile.persistence;
 
-import android.test.AndroidTestCase;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -18,21 +29,24 @@ import uk.dystopiaowo.artisanmobile.roast.RoastSessionSample;
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot;
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus;
 
-public class SQLiteRoastJournalRepositoryInstrumentedTest extends AndroidTestCase {
-    @Override
-    protected void setUp() throws Exception {
-        super.setUp();
-        getContext().deleteDatabase("artisan-mobile.db");
+@RunWith(AndroidJUnit4.class)
+public class SQLiteRoastJournalRepositoryInstrumentedTest {
+    private android.content.Context context;
+
+    @Before
+    public void setUp() {
+        context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        context.deleteDatabase("artisan-mobile.db");
     }
 
-    @Override
-    protected void tearDown() throws Exception {
-        getContext().deleteDatabase("artisan-mobile.db");
-        super.tearDown();
+    @After
+    public void tearDown() {
+        context.deleteDatabase("artisan-mobile.db");
     }
 
+    @Test
     public void testRunningSamplesEventsRecoveryAndFinish() {
-        SQLiteRoastJournalRepository repository = new SQLiteRoastJournalRepository(getContext());
+        SQLiteRoastJournalRepository repository = new SQLiteRoastJournalRepository(context);
         RoastSessionSnapshot running = new RoastSessionSnapshot(
                 RoastSessionStatus.RUNNING,
                 new RoastProfileMetadata("olomo", "revision-1"),

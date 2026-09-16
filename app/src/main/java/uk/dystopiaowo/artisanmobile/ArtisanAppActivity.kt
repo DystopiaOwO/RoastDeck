@@ -117,7 +117,7 @@ class ArtisanAppActivity : ComponentActivity() {
     ) { uri ->
         val document = pendingExport
         if (uri == null || document == null) {
-            setExportNotice("已取消本機保存")
+            showExportNotice("已取消本機保存")
         } else {
             writeDocument(uri, document)
         }
@@ -129,7 +129,7 @@ class ArtisanAppActivity : ComponentActivity() {
     ) { uri ->
         val document = pendingExport
         if (uri == null || document == null) {
-            setExportNotice("未選擇保存資料夾")
+            showExportNotice("未選擇保存資料夾")
             pendingExport = null
             return@registerForActivityResult
         }
@@ -193,6 +193,12 @@ class ArtisanAppActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        screen = savedInstanceState?.getString(KEY_SCREEN)
+            ?.let { value -> runCatching { ArtisanAppScreen.valueOf(value) }.getOrNull() }
+            ?.takeUnless { it == ArtisanAppScreen.ROAST_COMPLETE || it == ArtisanAppScreen.HISTORY_DETAIL }
+            ?: ArtisanAppScreen.HOME
+        prepBeanName = savedInstanceState?.getString(KEY_PREP_BEAN_NAME).orEmpty()
+        customEventName = savedInstanceState?.getString(KEY_CUSTOM_EVENT_NAME).orEmpty()
         roastSessionViewModel = ViewModelProvider(this)[RoastSessionViewModel::class.java]
         bindRoastSessionObserver()
 
@@ -241,6 +247,7 @@ class ArtisanAppActivity : ComponentActivity() {
 
         renderPermissionState()
         restoreRunningSession()
+        if (screen == ArtisanAppScreen.HISTORY_LIST) loadHistory()
     }
 
     @androidx.compose.runtime.Composable
@@ -365,6 +372,9 @@ class ArtisanAppActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(KEY_SELECTED_DEVICE_ADDRESS, selectedDeviceAddress)
+        outState.putString(KEY_SCREEN, screen.name)
+        outState.putString(KEY_PREP_BEAN_NAME, prepBeanName)
+        outState.putString(KEY_CUSTOM_EVENT_NAME, customEventName)
         super.onSaveInstanceState(outState)
     }
 
@@ -1015,13 +1025,13 @@ class ArtisanAppActivity : ComponentActivity() {
 
     private fun buildAlog(): ArtisanAlogDocument? {
         val session = exportTarget() ?: run {
-            setExportNotice("目前畫面沒有可匯出的 STOPPED Session")
+            showExportNotice("目前畫面沒有可匯出的 STOPPED Session")
             return null
         }
         return try {
             ArtisanAlogExporter.export(session)
         } catch (error: Exception) {
-            setExportNotice("無法建立 .alog：${error.message}")
+            showExportNotice("無法建立 .alog：${error.message}")
             null
         }
     }
@@ -1057,10 +1067,10 @@ class ArtisanAppActivity : ComponentActivity() {
                 document.fileName,
             ) ?: throw IllegalStateException("無法在目的資料夾建立檔案")
             writeDocumentOrThrow(target, document)
-            setExportNotice("已保存 ${document.fileName}")
+            showExportNotice("已保存 ${document.fileName}")
             true
         } catch (error: Exception) {
-            setExportNotice("目的資料夾保存失敗：${error.message}")
+            showExportNotice("目的資料夾保存失敗：${error.message}")
             false
         }
     }
@@ -1068,9 +1078,9 @@ class ArtisanAppActivity : ComponentActivity() {
     private fun writeDocument(uri: Uri, document: ArtisanAlogDocument) {
         try {
             writeDocumentOrThrow(uri, document)
-            setExportNotice("已保存 ${document.fileName}")
+            showExportNotice("已保存 ${document.fileName}")
         } catch (error: Exception) {
-            setExportNotice("保存失敗：${error.message}")
+            showExportNotice("保存失敗：${error.message}")
         }
     }
 
@@ -1092,19 +1102,22 @@ class ArtisanAppActivity : ComponentActivity() {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            setExportNotice("已建立 ${document.fileName}；請在 Android 分享面板選擇目標")
+            showExportNotice("已建立 ${document.fileName}；請在 Android 分享面板選擇目標")
             startActivity(Intent.createChooser(send, "分享 Artisan .alog"))
         } catch (error: Exception) {
-            setExportNotice("分享檔案建立失敗：${error.message}")
+            showExportNotice("分享檔案建立失敗：${error.message}")
         }
     }
 
-    private fun setExportNotice(message: String) {
+    private fun showExportNotice(message: String) {
         exportNotice = message
     }
 
     companion object {
         private const val KEY_SELECTED_DEVICE_ADDRESS = "selectedDeviceAddress"
+        private const val KEY_SCREEN = "screen"
+        private const val KEY_PREP_BEAN_NAME = "prepBeanName"
+        private const val KEY_CUSTOM_EVENT_NAME = "customEventName"
         private const val PROFILE_DIRECTORY_NAME = "device-profiles"
         private const val KEY_DRIVE_TREE_URI = "driveTreeUri"
     }
