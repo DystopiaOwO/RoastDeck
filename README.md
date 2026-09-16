@@ -194,6 +194,7 @@ Roast Session Core 不得直接依賴 OLOMO、Bluetooth、Modbus 或 register。
 - [`docs/ROAST_CHART.md`](docs/ROAST_CHART.md) — ART-10 即時烘焙曲線與 semantic mapping
 - [`docs/ROAST_ROR.md`](docs/ROAST_ROR.md) — ART-11 RoR 計算與 smoothing 契約
 - [`docs/ROAST_EVENTS.md`](docs/ROAST_EVENTS.md) — ART-12 Roast Event model 與操作規則
+- [`docs/ROAST_PERSISTENCE.md`](docs/ROAST_PERSISTENCE.md) — ART-13 本機 Session 持久化、RoR 單一來源與 schema migration
 - [`docs/devices/OLOMO.md`](docs/devices/OLOMO.md) — OLOMO Device Profile 規格
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — GitHub + Linear 開發流程
 - [`AGENTS.md`](AGENTS.md) — Codex / coding agent 執行規則
