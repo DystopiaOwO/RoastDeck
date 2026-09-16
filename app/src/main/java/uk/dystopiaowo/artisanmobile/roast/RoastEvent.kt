@@ -90,8 +90,9 @@ fun interface RoastEventObserver {
 }
 
 /**
- * In-memory event timeline for one active session. Persistence is deliberately
- * outside this class and can be added by ART-13 without changing event rules.
+ * In-memory event timeline for one active session. Persistence remains outside
+ * this class; ART-20 adds explicit recovery so persisted RUNNING sessions can
+ * reconstruct the event timeline without bypassing event invariants.
  */
 class RoastEventStore {
     private val lock = Any()
@@ -101,6 +102,35 @@ class RoastEventStore {
     private val canonicalBuiltInTypes = RoastEventTypes.BUILT_IN.associateBy { it.id }
 
     fun snapshot(): List<RoastEvent> = synchronized(lock) { current }
+
+    /** Restore an already-validated persisted event timeline before interaction resumes. */
+    fun restore(events: List<RoastEvent>) {
+        val callbacks: List<RoastEventObserver>
+        val changed: List<RoastEvent>
+        synchronized(lock) {
+            check(current.isEmpty()) { "events can only restore into an empty store" }
+            require(events.map { it.id }.distinct().size == events.size) {
+                "restored event ids must be unique"
+            }
+            events.forEach { event ->
+                val canonical = canonicalBuiltInTypes[event.type.id]
+                require(
+                    canonical == null ||
+                        (event.type.id == canonical.id && event.type.allowsMultiple == canonical.allowsMultiple)
+                ) { "restored built-in event type is invalid: ${event.type.id}" }
+                require(canonical != null || event.type.id.startsWith("custom:")) {
+                    "restored event type is unsupported: ${event.type.id}"
+                }
+            }
+            current = sortEvents(events.toList())
+            nextEventNumber = (events.mapNotNull { event ->
+                event.id.removePrefix("event-").toLongOrNull()
+            }.maxOrNull() ?: 0L) + 1L
+            changed = current
+            callbacks = observers.toList()
+        }
+        callbacks.forEach { it.onEventsChanged(changed) }
+    }
 
     @JvmOverloads
     fun addEvent(
