@@ -36,6 +36,8 @@ fun RoastChart(
     snapshot: RoastSessionSnapshot,
     channels: List<RoastChartChannelDefinition>,
     modifier: Modifier = Modifier,
+    title: String = "即時溫度曲線",
+    supportingText: String = "以 Roast Session elapsed time 為 X 軸；缺值會保留時間軸並中斷該曲線。",
 ) {
     val model = remember(snapshot.samples, snapshot.elapsedMillis, channels) {
         RoastChartModelFactory.create(snapshot, channels)
@@ -44,13 +46,13 @@ fun RoastChart(
 
     ArtisanSurface(modifier = modifier) {
         Text(
-            text = "即時溫度曲線",
+            text = title,
             color = colors.textPrimary,
             style = MaterialTheme.typography.titleMedium,
         )
         Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
         Text(
-            text = "以 Roast Session elapsed time 為 X 軸；缺值會保留時間軸並中斷該曲線。",
+            text = supportingText,
             color = colors.textSecondary,
             style = MaterialTheme.typography.bodySmall,
         )

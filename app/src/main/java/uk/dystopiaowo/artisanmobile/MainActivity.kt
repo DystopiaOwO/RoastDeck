@@ -13,6 +13,7 @@ import java.util.concurrent.Executors
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import uk.dystopiaowo.artisanmobile.domain.BluetoothDeviceInfo
 import uk.dystopiaowo.artisanmobile.driver.ChannelReading
 import uk.dystopiaowo.artisanmobile.driver.ModbusDeviceRepository
@@ -37,8 +38,12 @@ import uk.dystopiaowo.artisanmobile.roast.RoastProfileMetadata
 import uk.dystopiaowo.artisanmobile.roast.RoastSample
 import uk.dystopiaowo.artisanmobile.roast.RoastSession
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionObserver
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionChannelMetadata
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionFileRepository
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionRecord
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
+import uk.dystopiaowo.artisanmobile.roast.RoastEventStore
 import uk.dystopiaowo.artisanmobile.transport.AndroidBluetoothDeviceRepository
 import uk.dystopiaowo.artisanmobile.transport.BluetoothAccessException
 import uk.dystopiaowo.artisanmobile.transport.BluetoothClassicSppTransport
@@ -53,6 +58,10 @@ import uk.dystopiaowo.artisanmobile.ui.monitor.MonitorConnectionUiState
 import uk.dystopiaowo.artisanmobile.ui.monitor.MonitorDebugUiState
 import uk.dystopiaowo.artisanmobile.ui.monitor.MonitorScreen
 import uk.dystopiaowo.artisanmobile.ui.monitor.MonitorUiState
+import uk.dystopiaowo.artisanmobile.ui.history.RoastHistoryObserver
+import uk.dystopiaowo.artisanmobile.ui.history.RoastHistoryScreen
+import uk.dystopiaowo.artisanmobile.ui.history.RoastHistoryUiState
+import uk.dystopiaowo.artisanmobile.ui.history.RoastHistoryViewModel
 import uk.dystopiaowo.artisanmobile.ui.profile.ProfileFailureUiState
 import uk.dystopiaowo.artisanmobile.ui.profile.ProfileOptionUiState
 import uk.dystopiaowo.artisanmobile.ui.profile.ProfileScreen
@@ -94,11 +103,17 @@ class MainActivity : ComponentActivity() {
     private var profileHydrationFailures: List<ProfileLoadFailure> = emptyList()
     private var profileHydrationFallbackFromId: String? = null
     private lateinit var roastSessionViewModel: RoastSessionViewModel
+    private lateinit var roastHistoryViewModel: RoastHistoryViewModel
     private var roastSessionState by mutableStateOf(
         RoastSessionSnapshot(status = RoastSessionStatus.IDLE),
     )
     private var removeRoastSessionObserver: AutoCloseable? = null
+    private var removeRoastHistoryObserver: AutoCloseable? = null
     private var showingProfileManager by mutableStateOf(false)
+    private var showingHistory by mutableStateOf(false)
+    private var historyState by mutableStateOf(RoastHistoryUiState())
+    private var activeRoastSessionId: String? = null
+    private var roastEventStore = RoastEventStore()
     private var activeTransport: BluetoothClassicSppTransport? = null
     private var removeTransportListener: (() -> Unit)? = null
     private var selectedDeviceAddress: String? = null
@@ -109,9 +124,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         roastSessionViewModel = ViewModelProvider(this)[RoastSessionViewModel::class.java]
         roastSessionState = roastSession.snapshot()
+        roastHistoryViewModel = ViewModelProvider(this)[RoastHistoryViewModel::class.java]
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (showingProfileManager) {
+                    showMonitor()
+                } else if (showingHistory) {
                     showMonitor()
                 } else {
                     finish()
@@ -137,6 +155,12 @@ class MainActivity : ComponentActivity() {
         profileImporter = LocalDeviceProfileImporter()
         themeModeController = ThemeModeController(SharedPreferencesThemeModeStore(this))
         deviceRepository = AndroidBluetoothDeviceRepository(this, permissionController)
+        removeRoastHistoryObserver = roastHistoryViewModel.observe(RoastHistoryObserver { state ->
+            runOnUiThread { historyState = state }
+        })
+        roastHistoryViewModel.bind(
+            RoastSessionFileRepository(filesDir.resolve(ROAST_SESSION_DIRECTORY_NAME)),
+        )
         removeRoastSessionObserver = roastSession.observe(RoastSessionObserver { snapshot ->
             runOnUiThread { roastSessionState = snapshot }
         })
@@ -165,6 +189,16 @@ class MainActivity : ComponentActivity() {
                         onSelectProfile = ::selectProfile,
                         onThemeModeSelected = ::selectThemeMode,
                     )
+                } else if (showingHistory) {
+                    RoastHistoryScreen(
+                        state = historyState,
+                        onBackToMonitor = ::showMonitor,
+                        onReload = roastHistoryViewModel::reload,
+                        onOpenSession = roastHistoryViewModel::openSession,
+                        onCloseDetail = roastHistoryViewModel::closeDetail,
+                        themeMode = monitorState.themeMode,
+                        onThemeModeSelected = ::selectThemeMode,
+                    )
                 } else {
                     MonitorScreen(
                         state = monitorState,
@@ -178,6 +212,7 @@ class MainActivity : ComponentActivity() {
                         onDebugToggle = ::toggleDebugPanel,
                         onThemeModeSelected = ::selectThemeMode,
                         onProfileManagement = ::showProfiles,
+                        onHistoryManagement = ::showHistory,
                         roastSession = roastSessionState,
                         roastChartChannels = roastChartChannelDefinitions(),
                         onStartRoastSession = ::startRoastSession,
@@ -207,6 +242,8 @@ class MainActivity : ComponentActivity() {
         removeTransportListener = null
         removeRoastSessionObserver?.close()
         removeRoastSessionObserver = null
+        removeRoastHistoryObserver?.close()
+        removeRoastHistoryObserver = null
         if (isFinishing) {
             activeTransport?.disconnect()
         }
@@ -227,10 +264,18 @@ class MainActivity : ComponentActivity() {
             importing = profileState.importing,
         )
         showingProfileManager = true
+        showingHistory = false
+    }
+
+    private fun showHistory() {
+        showingProfileManager = false
+        showingHistory = true
+        roastHistoryViewModel.reload()
     }
 
     private fun showMonitor() {
         showingProfileManager = false
+        showingHistory = false
     }
 
     private fun requestProfileImport() {
@@ -326,6 +371,8 @@ class MainActivity : ComponentActivity() {
 
     private fun startRoastSession() {
         if (roastSessionState.status != RoastSessionStatus.IDLE) return
+        activeRoastSessionId = UUID.randomUUID().toString()
+        roastEventStore = RoastEventStore()
         roastSession.start(
             profile = RoastProfileMetadata(
                 profileId = activeProfile.id,
@@ -338,9 +385,33 @@ class MainActivity : ComponentActivity() {
     private fun stopRoastSession() {
         if (roastSessionState.status != RoastSessionStatus.RUNNING) return
         val stopped = roastSession.stop()
+        val sessionId = activeRoastSessionId ?: UUID.randomUUID().toString()
+        activeRoastSessionId = null
         monitorState = monitorState.copy(
             notice = "已停止烘焙 Session，共 ${stopped.samples.size} 筆 sample",
         )
+        val record = runCatching {
+            RoastSessionRecord(
+                sessionId = sessionId,
+                snapshot = stopped,
+                channelMetadata = activeProfile.channels.map { channel ->
+                    RoastSessionChannelMetadata(channel.id, channel.unit)
+                },
+                events = roastEventStore.snapshot(),
+            )
+        }.getOrElse { error ->
+            monitorState = monitorState.copy(notice = "Session 已停止，但無法準備歷史保存：${error.message}")
+            return
+        }
+        roastHistoryViewModel.save(record) { result ->
+            if (!result.saved) {
+                runOnUiThread {
+                    monitorState = monitorState.copy(
+                        notice = "Session 已停止，但歷史保存失敗：${result.errorMessage}",
+                    )
+                }
+            }
+        }
     }
 
     private fun monitorStateForActiveProfile(): MonitorUiState = MonitorUiState(
@@ -609,6 +680,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val KEY_SELECTED_DEVICE_ADDRESS = "selectedDeviceAddress"
         private const val PROFILE_DIRECTORY_NAME = "device-profiles"
+        private const val ROAST_SESSION_DIRECTORY_NAME = "roast-sessions"
     }
 
     private val roastSession: RoastSession

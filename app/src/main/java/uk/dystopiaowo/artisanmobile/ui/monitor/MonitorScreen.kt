@@ -86,6 +86,7 @@ fun MonitorScreen(
     onDebugToggle: () -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
     onProfileManagement: () -> Unit,
+    onHistoryManagement: () -> Unit,
     roastSession: RoastSessionSnapshot,
     roastChartChannels: List<RoastChartChannelDefinition>,
     onStartRoastSession: () -> Unit,
@@ -142,11 +143,23 @@ fun MonitorScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                ArtisanAction(
-                    label = "管理裝置設定檔",
-                    onClick = onProfileManagement,
-                    emphasis = ArtisanActionEmphasis.SECONDARY,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
+                ) {
+                    ArtisanAction(
+                        label = "管理裝置設定檔",
+                        onClick = onProfileManagement,
+                        emphasis = ArtisanActionEmphasis.SECONDARY,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ArtisanAction(
+                        label = "查看烘焙歷史",
+                        onClick = onHistoryManagement,
+                        emphasis = ArtisanActionEmphasis.SECONDARY,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             Row(
