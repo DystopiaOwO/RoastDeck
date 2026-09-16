@@ -64,7 +64,7 @@ data class MonitorUiState(
     val selectedDeviceAddress: String? = null,
     val connectionState: MonitorConnectionUiState = MonitorConnectionUiState.DISCONNECTED,
     val connectionDetail: String? = null,
-    val lastUpdate: String = "尚未收到 sample",
+    val lastUpdate: String = "尚未收到資料",
     val channels: List<MonitorChannelUiState> = emptyList(),
     val pairedDevices: List<BluetoothDeviceInfo> = emptyList(),
     val permissionMessage: String = "",
@@ -84,7 +84,6 @@ fun MonitorScreen(
     onRefreshDevices: () -> Unit,
     onChannelMapping: () -> Unit,
     onDebugToggle: () -> Unit,
-    onThemeModeSelected: (ThemeMode) -> Unit,
     onProfileManagement: () -> Unit,
     onHistoryManagement: () -> Unit,
     roastSession: RoastSessionSnapshot,
@@ -171,7 +170,6 @@ fun MonitorScreen(
                         label = channel.label,
                         value = channel.value,
                         unit = channel.unit,
-                        detail = "Raw：${channel.rawValue}",
                         trend = channel.trend,
                         modifier = Modifier.weight(1f),
                     )
@@ -179,8 +177,7 @@ fun MonitorScreen(
             }
 
             ArtisanSection(
-                title = "烘焙 Session",
-                supportingText = "接收標準化 sample；即時曲線顯示於下方",
+                title = "烘焙",
             ) {
                 val sessionKind = when (roastSession.status) {
                     RoastSessionStatus.IDLE -> ArtisanStatusKind.INFO
@@ -202,14 +199,14 @@ fun MonitorScreen(
                 Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                 Text(
                     text = roastSession.latestSample?.let { latest ->
-                        "最新 sample：${latest.readings.size} 個 channel · elapsed ${elapsedLabel(latest.elapsedMillis)}"
-                    } ?: "尚未收到 sample",
+                        "最新資料：${latest.readings.size} 個通道 · 經過 ${elapsedLabel(latest.elapsedMillis)}"
+                    } ?: "尚未收到資料",
                     color = colors.textSecondary,
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                 Text(
-                    text = "已接收 ${roastSession.samples.size} 筆 sample",
+                    text = "已接收 ${roastSession.samples.size} 筆資料",
                     color = colors.textSecondary,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -219,13 +216,13 @@ fun MonitorScreen(
                     horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
                 ) {
                     ArtisanAction(
-                        label = "開始 Session",
+                        label = "開始烘焙",
                         onClick = onStartRoastSession,
                         enabled = roastSession.status == RoastSessionStatus.IDLE,
                         modifier = Modifier.weight(1f),
                     )
                     ArtisanAction(
-                        label = "停止 Session",
+                        label = "停止烘焙",
                         onClick = onStopRoastSession,
                         emphasis = ArtisanActionEmphasis.SECONDARY,
                         enabled = roastSession.status == RoastSessionStatus.RUNNING,
@@ -379,36 +376,8 @@ fun MonitorScreen(
                 }
             }
 
-            ArtisanSection(
-                title = "主題",
-                supportingText = "不影響 Bluetooth、polling 或 active Profile",
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
-                ) {
-                    ThemeMode.entries.forEach { candidate ->
-                        ArtisanAction(
-                            label = candidate.displayName(),
-                            onClick = { onThemeModeSelected(candidate) },
-                            emphasis = if (candidate == state.themeMode) {
-                                ArtisanActionEmphasis.PRIMARY
-                            } else {
-                                ArtisanActionEmphasis.SECONDARY
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
         }
     }
-}
-
-private fun ThemeMode.displayName(): String = when (this) {
-    ThemeMode.SYSTEM -> "跟隨系統"
-    ThemeMode.LIGHT -> "淺色"
-    ThemeMode.DARK -> "深色"
 }
 
 private fun elapsedLabel(elapsedMillis: Long): String {

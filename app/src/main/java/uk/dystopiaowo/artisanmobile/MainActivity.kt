@@ -200,8 +200,6 @@ class MainActivity : ComponentActivity() {
                         onReload = roastHistoryViewModel::reload,
                         onOpenSession = roastHistoryViewModel::openSession,
                         onCloseDetail = roastHistoryViewModel::closeDetail,
-                        themeMode = monitorState.themeMode,
-                        onThemeModeSelected = ::selectThemeMode,
                     )
                 } else {
                     MonitorScreen(
@@ -214,7 +212,6 @@ class MainActivity : ComponentActivity() {
                         onRefreshDevices = ::refreshDevices,
                         onChannelMapping = ::showChannelMappingNotice,
                         onDebugToggle = ::toggleDebugPanel,
-                        onThemeModeSelected = ::selectThemeMode,
                         onProfileManagement = ::showProfiles,
                         onHistoryManagement = ::showHistory,
                         roastSession = roastSessionState,
@@ -384,7 +381,7 @@ class MainActivity : ComponentActivity() {
                 profileVersion = DeviceProfileRevision.fingerprint(activeProfile),
             ),
         )
-        monitorState = monitorState.copy(notice = "已開始烘焙 Session")
+        monitorState = monitorState.copy(notice = "已開始烘焙")
     }
 
     private fun stopRoastSession() {
@@ -393,7 +390,7 @@ class MainActivity : ComponentActivity() {
         val sessionId = activeRoastSessionId ?: UUID.randomUUID().toString()
         activeRoastSessionId = null
         monitorState = monitorState.copy(
-            notice = "已停止烘焙 Session，共 ${stopped.samples.size} 筆 sample",
+            notice = "已停止烘焙，共 ${stopped.samples.size} 筆資料",
         )
         val record = runCatching {
             RoastSessionRecord(

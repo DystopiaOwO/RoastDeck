@@ -1,5 +1,7 @@
 package uk.dystopiaowo.artisanmobile.ui.theme
 
+import android.app.Activity
+import android.view.View
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -7,8 +9,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 
 @Immutable
 data class ArtisanColors(
@@ -107,6 +112,19 @@ fun ArtisanTheme(
     }
     val colors = if (useDarkColors) DarkArtisanColors else LightArtisanColors
     val tokens = ArtisanDesignTokens()
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as Activity).window
+            window.statusBarColor = colors.background.toArgb()
+            window.navigationBarColor = colors.background.toArgb()
+            window.decorView.systemUiVisibility = if (useDarkColors) {
+                0
+            } else {
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            }
+        }
+    }
     MaterialTheme(
         colorScheme = if (useDarkColors) DarkMaterialColors else LightMaterialColors,
         content = {

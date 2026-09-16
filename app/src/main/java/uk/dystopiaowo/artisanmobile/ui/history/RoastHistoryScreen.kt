@@ -30,7 +30,6 @@ import uk.dystopiaowo.artisanmobile.ui.components.ArtisanStatusKind
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanSurface
 import uk.dystopiaowo.artisanmobile.ui.roast.RoastChart
 import uk.dystopiaowo.artisanmobile.ui.theme.ArtisanTheme
-import uk.dystopiaowo.artisanmobile.ui.theme.ThemeMode
 
 @Composable
 fun RoastHistoryScreen(
@@ -39,8 +38,6 @@ fun RoastHistoryScreen(
     onReload: () -> Unit,
     onOpenSession: (String) -> Unit,
     onCloseDetail: () -> Unit,
-    themeMode: ThemeMode,
-    onThemeModeSelected: (ThemeMode) -> Unit,
 ) {
     val detail = state.detail
     if (detail != null) {
@@ -71,18 +68,15 @@ fun RoastHistoryScreen(
                     label = "返回監控",
                     onClick = onBackToMonitor,
                     emphasis = ArtisanActionEmphasis.SECONDARY,
-                    modifier = Modifier.weight(1f),
                 )
                 ArtisanAction(
                     label = "重新整理",
                     onClick = onReload,
                     emphasis = ArtisanActionEmphasis.SECONDARY,
-                    modifier = Modifier.weight(1f),
                 )
             }
             ArtisanSection(
                 title = "烘焙歷史",
-                supportingText = "離線查看已完成的 Roast Session；不需要連接烘豆機。",
             ) {
                 if (state.loading) {
                     ArtisanStatus("正在載入歷史…", ArtisanStatusKind.INFO)
@@ -90,7 +84,7 @@ fun RoastHistoryScreen(
                     ArtisanStatus(
                         label = "目前沒有已保存的烘焙紀錄",
                         kind = ArtisanStatusKind.INFO,
-                        detail = "完成一次烘焙 Session 後，紀錄會出現在這裡。",
+                        detail = "完成一次烘焙後，紀錄會出現在這裡。",
                     )
                 } else {
                     state.sessions.forEach { item ->
@@ -103,12 +97,6 @@ fun RoastHistoryScreen(
                     ArtisanStatus(message, ArtisanStatusKind.ERROR)
                 }
             }
-            ThemeModePicker(themeMode = themeMode, onSelected = onThemeModeSelected)
-            Text(
-                text = "歷史資料只讀取保存的 Profile / channel snapshot；目前 Registry 或裝置狀態變更不會影響既有紀錄。",
-                color = colors.textSecondary,
-                style = MaterialTheme.typography.bodySmall,
-            )
         }
     }
 }
@@ -124,12 +112,12 @@ private fun HistoryListRow(item: RoastHistoryListItem, onClick: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
             Text(
-                text = "時長 ${elapsedLabel(item.durationMillis)} · Profile ${item.profileId}",
+                text = "時長 ${elapsedLabel(item.durationMillis)} · 設定檔 ${item.profileId}",
                 color = ArtisanTheme.colors.textSecondary,
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                text = "Channels：${item.channelIds.joinToString("、").ifBlank { "—" }}",
+                text = "通道：${item.channelIds.joinToString("、") { historyChannelLabel(it) }.ifBlank { "—" }}",
                 color = ArtisanTheme.colors.textSecondary,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -161,17 +149,16 @@ private fun RoastHistoryDetailScreen(detail: RoastHistoryDetail, onBack: () -> U
             ) {
                 ArtisanStatus("已完成", ArtisanStatusKind.CONNECTED, "時長 ${elapsedLabel(record.snapshot.elapsedMillis)}")
                 Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                Text("Session ID：${record.sessionId}", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
-                Text("Profile：${profile.profileId}", color = ArtisanTheme.colors.textPrimary, style = MaterialTheme.typography.bodyMedium)
-                Text("Profile revision：${profile.profileVersion}", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
-                Text("Channels：${record.channelMetadata.joinToString("、") { it.channelId }}", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                Text("工作階段 ID：${record.sessionId}", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("設定檔：${profile.profileId}", color = ArtisanTheme.colors.textPrimary, style = MaterialTheme.typography.bodyMedium)
+                Text("設定檔版本：${profile.profileVersion}", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("通道：${record.channelMetadata.joinToString("、") { historyChannelLabel(it.channelId) }}", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
             }
             RoastChart(
                 snapshot = record.snapshot,
                 channels = detail.chartChannels,
                 modifier = Modifier.fillMaxWidth(),
                 title = "歷史溫度曲線",
-                supportingText = "從保存的 sample 時間序列重建；不需要實機連線。",
             )
             RateOfRiseSummary(detail)
             EventSummary(record.events)
@@ -183,7 +170,7 @@ private fun RoastHistoryDetailScreen(detail: RoastHistoryDetail, onBack: () -> U
 private fun RateOfRiseSummary(detail: RoastHistoryDetail) {
     ArtisanSection(
         title = "RoR",
-        supportingText = "由保存的原始 samples 重新計算，單位 °C/min。",
+        supportingText = "單位 °C/min",
     ) {
         if (detail.rateOfRise.isEmpty()) {
             ArtisanStatus("沒有可重建的 RoR channel", ArtisanStatusKind.INFO)
@@ -208,7 +195,6 @@ private fun RateOfRiseSummary(detail: RoastHistoryDetail) {
 private fun EventSummary(events: List<uk.dystopiaowo.artisanmobile.roast.RoastEvent>) {
     ArtisanSection(
         title = "烘焙事件",
-        supportingText = "使用與 sample 相同的 Session timebase。",
     ) {
         if (events.isEmpty()) {
             ArtisanStatus("這筆紀錄沒有保存事件", ArtisanStatusKind.INFO)
@@ -228,31 +214,16 @@ private fun EventSummary(events: List<uk.dystopiaowo.artisanmobile.roast.RoastEv
     }
 }
 
-@Composable
-private fun ThemeModePicker(themeMode: ThemeMode, onSelected: (ThemeMode) -> Unit) {
-    ArtisanSection(title = "顯示設定", supportingText = "歷史頁可使用一般模式或深色模式。") {
-        Row(horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact)) {
-            ThemeMode.entries.forEach { mode ->
-                ArtisanAction(
-                    label = mode.displayName(),
-                    onClick = { onSelected(mode) },
-                    emphasis = if (mode == themeMode) ArtisanActionEmphasis.PRIMARY else ArtisanActionEmphasis.SECONDARY,
-                )
-            }
-        }
-    }
-}
-
 private fun RoastRateOfRiseSeries.labelForHistory(): String = when (channelId.lowercase()) {
     "et", "environment", "environment-temperature", "environment_temperature" -> "環境溫度（ET）"
     "bt", "bean", "bean-temperature", "bean_temperature" -> "豆溫（BT）"
     else -> channelId
 }
 
-private fun ThemeMode.displayName(): String = when (this) {
-    ThemeMode.SYSTEM -> "跟隨系統"
-    ThemeMode.LIGHT -> "淺色"
-    ThemeMode.DARK -> "深色"
+private fun historyChannelLabel(channelId: String): String = when (channelId.lowercase()) {
+    "et", "environment", "environment-temperature", "environment_temperature" -> "環境溫度（ET）"
+    "bt", "bean", "bean-temperature", "bean_temperature" -> "豆溫（BT）"
+    else -> channelId
 }
 
 private fun formatDateTime(timeMillis: Long): String =
