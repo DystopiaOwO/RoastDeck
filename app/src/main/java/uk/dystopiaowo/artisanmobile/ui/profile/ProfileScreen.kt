@@ -52,6 +52,7 @@ fun ProfileScreen(
     onImportProfile: () -> Unit,
     onSelectProfile: (String) -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
+    backLabel: String = "返回監控",
 ) {
     val colors = ArtisanTheme.colors
     Surface(
@@ -66,7 +67,7 @@ fun ProfileScreen(
             verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
         ) {
             ArtisanAction(
-                label = "返回監控",
+                label = backLabel,
                 onClick = onBackToMonitor,
                 emphasis = ArtisanActionEmphasis.SECONDARY,
             )
