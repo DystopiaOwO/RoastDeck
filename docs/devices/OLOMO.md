@@ -230,7 +230,6 @@ Create Sample
 
 - Android 標準 SPP UUID 是否可直接建立 RFCOMM socket
 - 裝置是否回報可用 UUID / service record
-- Slave 1 / Slave 2 的 BT / ET mapping
 - `0.1` scale 是否與所有韌體版本一致
 - 3000 ms 以下 polling 的穩定度
 - 是否有額外 register（火力、風門、轉速等）可讀寫

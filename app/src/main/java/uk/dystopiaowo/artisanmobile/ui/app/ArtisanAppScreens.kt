@@ -764,7 +764,7 @@ fun chartDefinitions(session: RoastPersistedSession): List<RoastChartChannelDefi
             channelId = channel.channelId,
             label = when (role) {
                 RoastChannelSemanticRole.BT -> "豆溫（BT）"
-                RoastChannelSemanticRole.ET -> "環境溫度（ET）"
+                RoastChannelSemanticRole.ET -> "爐溫（ET）"
                 RoastChannelSemanticRole.OTHER -> when (index) {
                     0 -> "溫度 A"
                     1 -> "溫度 B"

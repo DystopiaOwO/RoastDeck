@@ -256,7 +256,7 @@ fun DeviceMonitorScreen(
 }
 
 private fun RoastChannelSemanticRole.displayName(): String = when (this) {
-    RoastChannelSemanticRole.ET -> "ET"
-    RoastChannelSemanticRole.BT -> "BT"
+    RoastChannelSemanticRole.ET -> "爐溫（ET）"
+    RoastChannelSemanticRole.BT -> "豆溫（BT）"
     RoastChannelSemanticRole.OTHER -> "其他"
 }
