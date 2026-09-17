@@ -2,6 +2,7 @@ package uk.dystopiaowo.artisanmobile.ui
 
 import java.io.File
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UiCopyContractTest {
@@ -28,6 +29,21 @@ class UiCopyContractTest {
                 source.contains(phrase),
             )
         }
+    }
+
+    @Test
+    fun dryEndTemperatureBelongsToProfileSettingsNotRoastPrep() {
+        val profileSource = File(
+            "app/src/main/java/uk/dystopiaowo/artisanmobile/ui/profile/ProfileScreen.kt",
+        ).takeIf(File::isFile)?.readText()
+            ?: File("src/main/java/uk/dystopiaowo/artisanmobile/ui/profile/ProfileScreen.kt").readText()
+        val appSource = File(
+            "app/src/main/java/uk/dystopiaowo/artisanmobile/ui/app/ArtisanAppScreens.kt",
+        ).takeIf(File::isFile)?.readText()
+            ?: File("src/main/java/uk/dystopiaowo/artisanmobile/ui/app/ArtisanAppScreens.kt").readText()
+
+        assertTrue(profileSource.contains("脫水結束溫度"))
+        assertFalse(appSource.contains("脫水結束溫度"))
     }
 
     private companion object {

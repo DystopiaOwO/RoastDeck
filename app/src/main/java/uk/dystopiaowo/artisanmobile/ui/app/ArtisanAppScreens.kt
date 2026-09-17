@@ -134,10 +134,8 @@ fun HomeScreen(
 @Composable
 fun RoastPrepScreen(
     beanName: String,
-    dryEndTemperatureC: String,
     monitor: MonitorUiState,
     onBeanNameChanged: (String) -> Unit,
-    onDryEndTemperatureChanged: (String) -> Unit,
     onBack: () -> Unit,
     onStart: () -> Unit,
 ) {
@@ -150,13 +148,6 @@ fun RoastPrepScreen(
                 value = beanName,
                 onValueChange = onBeanNameChanged,
                 label = { Text("豆子名稱") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = dryEndTemperatureC,
-                onValueChange = onDryEndTemperatureChanged,
-                label = { Text("脫水結束溫度（°C，可選）") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )

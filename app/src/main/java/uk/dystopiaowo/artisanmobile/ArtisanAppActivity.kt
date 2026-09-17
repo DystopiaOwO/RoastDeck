@@ -165,7 +165,6 @@ class ArtisanAppActivity : ComponentActivity() {
     private var roastSessionState by mutableStateOf(RoastSessionSnapshot(status = RoastSessionStatus.IDLE))
     private var eventsState by mutableStateOf<List<RoastEvent>>(emptyList())
     private var prepBeanName by mutableStateOf("")
-    private var dryEndTemperatureC by mutableStateOf("")
     private var customEventName by mutableStateOf("")
     private var recoveryNotice by mutableStateOf<String?>(null)
     private var persistenceNotice by mutableStateOf<String?>(null)
@@ -205,8 +204,6 @@ class ArtisanAppActivity : ComponentActivity() {
             ?.takeUnless { it == ArtisanAppScreen.ROAST_COMPLETE || it == ArtisanAppScreen.HISTORY_DETAIL }
             ?: ArtisanAppScreen.HOME
         prepBeanName = savedInstanceState?.getString(KEY_PREP_BEAN_NAME).orEmpty()
-        dryEndTemperatureC = savedInstanceState?.getString(KEY_DRY_END_TEMPERATURE_C)
-            ?: roastPreferences.getString(KEY_DRY_END_TEMPERATURE_C, "").orEmpty()
         customEventName = savedInstanceState?.getString(KEY_CUSTOM_EVENT_NAME).orEmpty()
         roastSessionViewModel = ViewModelProvider(this)[RoastSessionViewModel::class.java]
         bindRoastSessionObserver()
@@ -290,10 +287,8 @@ class ArtisanAppActivity : ComponentActivity() {
 
             ArtisanAppScreen.ROAST_PREP -> RoastPrepScreen(
                 beanName = prepBeanName,
-                dryEndTemperatureC = dryEndTemperatureC,
                 monitor = monitorState,
                 onBeanNameChanged = { prepBeanName = it },
-                onDryEndTemperatureChanged = { dryEndTemperatureC = it },
                 onBack = { screen = ArtisanAppScreen.HOME },
                 onStart = ::beginRoast,
             )
@@ -374,6 +369,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 onBackToMonitor = { screen = ArtisanAppScreen.HOME },
                 onImportProfile = ::requestProfileImport,
                 onSelectProfile = ::selectProfile,
+                onDryEndTemperatureChanged = ::updateDryEndTemperature,
                 onThemeModeSelected = ::selectThemeMode,
                 backLabel = "返回主選單",
             )
@@ -389,7 +385,6 @@ class ArtisanAppActivity : ComponentActivity() {
         outState.putString(KEY_SELECTED_DEVICE_ADDRESS, selectedDeviceAddress)
         outState.putString(KEY_SCREEN, screen.name)
         outState.putString(KEY_PREP_BEAN_NAME, prepBeanName)
-        outState.putString(KEY_DRY_END_TEMPERATURE_C, dryEndTemperatureC)
         outState.putString(KEY_CUSTOM_EVENT_NAME, customEventName)
         super.onSaveInstanceState(outState)
     }
@@ -454,8 +449,6 @@ class ArtisanAppActivity : ComponentActivity() {
         }
 
         val profile = activeProfile
-        dryEndTemperatureC = dryEndTemperatureC.trim()
-        roastPreferences.edit().putString(KEY_DRY_END_TEMPERATURE_C, dryEndTemperatureC).apply()
         val sessionId = UUID.randomUUID().toString()
         val candidate = RoastSession().start(
             profile = RoastProfileMetadata(
@@ -799,6 +792,7 @@ class ArtisanAppActivity : ComponentActivity() {
     ): ProfileUiState = ProfileUiState(
         activeProfileName = activeProfile.displayName,
         activeProfileId = activeProfile.id,
+        dryEndTemperatureC = roastPreferences.getString(dryEndTemperatureKey(activeProfile.id), "").orEmpty(),
         profiles = profileRegistry.all().map { profile ->
             ProfileOptionUiState(profile.displayName, profile.id, profile.id == activeProfile.id)
         },
@@ -808,6 +802,16 @@ class ArtisanAppActivity : ComponentActivity() {
         noticeKind = noticeKind,
         themeMode = monitorState.themeMode,
     )
+
+    private fun updateDryEndTemperature(value: String) {
+        profileState = profileState.copy(dryEndTemperatureC = value)
+        roastPreferences.edit()
+            .putString(dryEndTemperatureKey(activeProfile.id), value.trim())
+            .apply()
+    }
+
+    private fun dryEndTemperatureKey(profileId: String): String =
+        "dryEndTemperatureC:$profileId"
 
     private fun profileFallbackNotice(profileId: String): String =
         "原設定檔「$profileId」不存在或失效，已改用內建 OLOMO"
@@ -1009,7 +1013,7 @@ class ArtisanAppActivity : ComponentActivity() {
         if (eventsState.any { it.type.id == RoastEventTypes.DRY_END.id }) return
         if (eventsState.none { it.type.id == RoastEventTypes.CHARGE.id }) return
         if (eventsState.any { it.type.id == RoastEventTypes.FIRST_CRACK_START.id }) return
-        val threshold = dryEndTemperatureC.toDoubleOrNull() ?: return
+        val threshold = profileState.dryEndTemperatureC.toDoubleOrNull()?.takeIf { it > 0.0 } ?: return
         val btChannelId = activeSessionContext?.channels
             ?.firstOrNull { it.semanticRole == RoastChannelSemanticRole.BT }
             ?.channelId
@@ -1163,7 +1167,6 @@ class ArtisanAppActivity : ComponentActivity() {
         private const val KEY_SELECTED_DEVICE_ADDRESS = "selectedDeviceAddress"
         private const val KEY_SCREEN = "screen"
         private const val KEY_PREP_BEAN_NAME = "prepBeanName"
-        private const val KEY_DRY_END_TEMPERATURE_C = "dryEndTemperatureC"
         private const val KEY_CUSTOM_EVENT_NAME = "customEventName"
         private const val PROFILE_DIRECTORY_NAME = "device-profiles"
         private const val KEY_DRIVE_TREE_URI = "driveTreeUri"

@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
                         onBackToMonitor = ::showMonitor,
                         onImportProfile = ::requestProfileImport,
                         onSelectProfile = ::selectProfile,
+                        onDryEndTemperatureChanged = ::updateDryEndTemperature,
                         onThemeModeSelected = ::selectThemeMode,
                     )
                 } else {
@@ -373,6 +374,9 @@ class MainActivity : ComponentActivity() {
     ): ProfileUiState = ProfileUiState(
         activeProfileName = activeProfile.displayName,
         activeProfileId = activeProfile.id,
+        dryEndTemperatureC = getSharedPreferences("roast-settings", MODE_PRIVATE)
+            .getString("dryEndTemperatureC:${activeProfile.id}", "")
+            .orEmpty(),
         profiles = profileRegistry.all().map { profile ->
             ProfileOptionUiState(
                 displayName = profile.displayName,
@@ -388,6 +392,14 @@ class MainActivity : ComponentActivity() {
         noticeKind = noticeKind,
         themeMode = monitorState.themeMode,
     )
+
+    private fun updateDryEndTemperature(value: String) {
+        profileState = profileState.copy(dryEndTemperatureC = value)
+        getSharedPreferences("roast-settings", MODE_PRIVATE)
+            .edit()
+            .putString("dryEndTemperatureC:${activeProfile.id}", value.trim())
+            .apply()
+    }
 
     private fun profileFallbackNotice(profileId: String): String =
         "原設定檔「$profileId」不存在或失效，已改用內建 OLOMO"

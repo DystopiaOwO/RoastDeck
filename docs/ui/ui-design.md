@@ -88,6 +88,9 @@ border / accent / success / warning / danger / info
 - Roast event actions are a stateful progression: Charge -> Dry End -> First
   Crack Start. After First Crack Start, the user can either Drop directly or
   continue through First Crack End -> Second Crack Start -> Drop.
+- Roast preparation asks for the bean name only. The optional Dry End
+  temperature belongs to the active device profile and is reused for later
+  roasts using that profile.
 - Dry End can be marked manually or automatically when an optional bean-
   temperature threshold is reached and an explicit BT mapping exists. When BT
   is unknown, automatic marking is disabled rather than inferred from channel

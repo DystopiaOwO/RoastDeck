@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,7 @@ data class ProfileFailureUiState(
 data class ProfileUiState(
     val activeProfileName: String,
     val activeProfileId: String,
+    val dryEndTemperatureC: String = "",
     val profiles: List<ProfileOptionUiState> = emptyList(),
     val failures: List<ProfileFailureUiState> = emptyList(),
     val importing: Boolean = false,
@@ -51,6 +53,7 @@ fun ProfileScreen(
     onBackToMonitor: () -> Unit,
     onImportProfile: () -> Unit,
     onSelectProfile: (String) -> Unit,
+    onDryEndTemperatureChanged: (String) -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
     backLabel: String = "返回監控",
 ) {
@@ -102,6 +105,18 @@ fun ProfileScreen(
                         Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
                     }
                 }
+            }
+
+            ArtisanSection(
+                title = "烘焙設定",
+            ) {
+                OutlinedTextField(
+                    value = state.dryEndTemperatureC,
+                    onValueChange = onDryEndTemperatureChanged,
+                    label = { androidx.compose.material3.Text("脫水結束溫度（°C，可選）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             ArtisanSection(
