@@ -20,4 +20,10 @@ These images were captured from the Android runtime during ART-20 smoke validati
 
 ![Settings dark](screenshots/art20/settings-dark.png)
 
-The screenshot run did not have a paired OLOMO device or a seeded completed session, so it does not claim runtime evidence for live Workspace samples, Complete export actions, or populated History detail data.
+![Roast workspace seeded session](screenshots/art20/roast-workspace-seeded-empty-sample.png)
+
+![Roast complete seeded session](screenshots/art20/roast-complete-seeded-empty-sample.png)
+
+![History populated seeded session](screenshots/art20/history-populated-empty-sample.png)
+
+The last three images use an emulator-only Session with bean name `ART20` and zero hardware samples. They verify page separation and navigation only; they do not claim live OLOMO samples, curve correctness, or populated `.alog` export data. No physical device was available.
