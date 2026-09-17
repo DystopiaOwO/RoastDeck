@@ -22,7 +22,7 @@ import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus;
 public class RoastChartModelTest {
     private static final RoastProfileMetadata PROFILE = new RoastProfileMetadata("sample", "1");
     private static final List<RoastChartChannelDefinition> CHANNELS = Arrays.asList(
-            new RoastChartChannelDefinition("et", "環境溫度（ET）", "°C"),
+            new RoastChartChannelDefinition("et", "爐溫（ET）", "°C"),
             new RoastChartChannelDefinition("bt", "豆溫（BT）", "°C")
     );
 
@@ -46,7 +46,7 @@ public class RoastChartModelTest {
         );
 
         assertEquals(2, model.getSeries().size());
-        assertEquals("環境溫度（ET）", model.getSeries().get(0).getLabel());
+        assertEquals("爐溫（ET）", model.getSeries().get(0).getLabel());
         assertEquals(4_000L, model.getElapsedMillis());
         assertEquals(2, model.getSeries().get(1).getPoints().size());
         assertEquals(Double.valueOf(30.0), model.getSeries().get(0).getPoints().get(1).getValue());

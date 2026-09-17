@@ -1048,9 +1048,9 @@ class ArtisanAppActivity : ComponentActivity() {
     private fun channelDisplayLabel(profile: DeviceProfile, channel: ChannelProfile, index: Int): String = when (
         channelSemanticStore.role(profile, channel.id)
     ) {
-        RoastChannelSemanticRole.ET -> "ET · Channel ${index + 1}"
-        RoastChannelSemanticRole.BT -> "BT · Channel ${index + 1}"
-        RoastChannelSemanticRole.OTHER -> "Channel ${index + 1}"
+        RoastChannelSemanticRole.ET -> "爐溫（ET）"
+        RoastChannelSemanticRole.BT -> "豆溫（BT）"
+        RoastChannelSemanticRole.OTHER -> "通道 ${index + 1}"
     }
 
     private fun ModbusSample.toRoastSample(): RoastSample = RoastSample(

@@ -96,14 +96,14 @@ private fun ThemeDemoScreen(
                 horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
             ) {
                 ArtisanMetric(
-                    label = "豆溫 BT",
+                    label = "豆溫（BT）",
                     value = "186.4",
                     unit = "°C",
                     trend = "+12.4 °C/min",
                     modifier = Modifier.weight(1f),
                 )
                 ArtisanMetric(
-                    label = "環境溫 ET",
+                    label = "爐溫（ET）",
                     value = "92.7",
                     unit = "°C",
                     trend = "+8.1 °C/min",
