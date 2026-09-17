@@ -28,11 +28,13 @@ import uk.dystopiaowo.artisanmobile.profile.DeviceProfileImportException
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileJsonCodec
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileRevision
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileRegistry
+import uk.dystopiaowo.artisanmobile.profile.defaultChannelSemanticRole
 import uk.dystopiaowo.artisanmobile.profile.ImportedDeviceProfile
 import uk.dystopiaowo.artisanmobile.profile.LocalDeviceProfileImporter
 import uk.dystopiaowo.artisanmobile.profile.ProfileLoadFailure
 import uk.dystopiaowo.artisanmobile.profile.SharedPreferencesActiveProfileIdStore
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelReading
+import uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole
 import uk.dystopiaowo.artisanmobile.roast.RoastProfileMetadata
 import uk.dystopiaowo.artisanmobile.roast.RoastSample
 import uk.dystopiaowo.artisanmobile.roast.RoastSession
@@ -360,11 +362,11 @@ class MainActivity : ComponentActivity() {
         }
 
     private fun channelSemanticLabel(channelId: String, index: Int): String = when (
-        channelId.trim().lowercase(Locale.US)
+        defaultChannelSemanticRole(activeProfile.id, channelId)
     ) {
-        "et", "environment", "environment-temperature", "environment_temperature" -> "環境溫度（ET）"
-        "bt", "bean", "bean-temperature", "bean_temperature" -> "豆溫（BT）"
-        else -> "Channel ${index + 1}"
+        RoastChannelSemanticRole.ET -> "爐溫（ET）"
+        RoastChannelSemanticRole.BT -> "豆溫（BT）"
+        RoastChannelSemanticRole.OTHER -> "通道 ${index + 1}"
     }
 
     private fun profileStateFor(

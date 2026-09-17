@@ -150,16 +150,24 @@ scale = 0.1
 
 ## BT / ET mapping
 
-目前尚未確認：
+`artisan_olomo_211012.aset` 已確認內建 profile 的語意：
 
 ```text
-Slave 1 = BT or ET ?
-Slave 2 = BT or ET ?
+arduinoETChannel = 1
+arduinoBTChannel = 2
+input1slave = 1
+input2slave = 2
 ```
 
-確認前以 `Channel 1 / Channel 2` 顯示，並允許 semantic mapping。
+因此：
 
-實機驗證方式：單獨加熱一支探針，觀察哪個 channel 上升，再更新 OLOMO Profile 的預設 mapping。
+```text
+Channel 1 / Slave 1 = 爐溫（ET）
+Channel 2 / Slave 2 = 豆溫（BT）
+```
+
+App 僅對內建 OLOMO profile 套用這個已驗證的預設 mapping；其他 profile
+仍顯示通道名稱並允許使用者設定 semantic mapping。
 
 ## Polling
 
