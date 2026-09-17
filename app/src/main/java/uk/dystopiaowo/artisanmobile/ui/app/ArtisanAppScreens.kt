@@ -368,23 +368,15 @@ private fun RoastQuickActions(
             QuickActionButton("其他事件", onCustomEvent)
         }
 
-        if (stopEnabled) {
-            if (actionsExpanded) {
-                ExtendedFloatingActionButton(
-                    onClick = onStop,
-                    text = { Text(stopLabel) },
-                    icon = { Text("■") },
-                    containerColor = ArtisanTheme.colors.accent,
-                    contentColor = androidx.compose.ui.graphics.Color.White,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                FloatingActionButton(
-                    onClick = onStop,
-                    containerColor = ArtisanTheme.colors.accent,
-                    contentColor = androidx.compose.ui.graphics.Color.White,
-                ) { Text("停") }
-            }
+        if (actionsExpanded && stopEnabled) {
+            ExtendedFloatingActionButton(
+                onClick = onStop,
+                text = { Text(stopLabel) },
+                icon = { Text("■") },
+                containerColor = ArtisanTheme.colors.accent,
+                contentColor = androidx.compose.ui.graphics.Color.White,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         FloatingActionButton(
             onClick = onToggle,
