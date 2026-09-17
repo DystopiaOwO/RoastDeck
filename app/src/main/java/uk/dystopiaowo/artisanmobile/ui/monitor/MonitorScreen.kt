@@ -64,7 +64,7 @@ data class MonitorUiState(
     val selectedDeviceAddress: String? = null,
     val connectionState: MonitorConnectionUiState = MonitorConnectionUiState.DISCONNECTED,
     val connectionDetail: String? = null,
-    val lastUpdate: String = "尚未收到 sample",
+    val lastUpdate: String = "尚未收到資料",
     val channels: List<MonitorChannelUiState> = emptyList(),
     val pairedDevices: List<BluetoothDeviceInfo> = emptyList(),
     val permissionMessage: String = "",
@@ -120,7 +120,6 @@ fun MonitorScreen(
         ) {
             ArtisanSection(
                 title = "監控",
-                supportingText = "${state.profileName} · 即時設備儀表",
             ) {
                 ArtisanStatus(
                     label = connectionLabel,
@@ -158,7 +157,7 @@ fun MonitorScreen(
                         label = channel.label,
                         value = channel.value,
                         unit = channel.unit,
-                        detail = "Raw：${channel.rawValue}",
+                        detail = "原始值：${channel.rawValue}",
                         trend = channel.trend,
                         modifier = Modifier.weight(1f),
                     )
@@ -166,8 +165,7 @@ fun MonitorScreen(
             }
 
             ArtisanSection(
-                title = "烘焙 Session",
-                supportingText = "接收標準化 sample；即時曲線顯示於下方",
+                title = "烘焙紀錄",
             ) {
                 val sessionKind = when (roastSession.status) {
                     RoastSessionStatus.IDLE -> ArtisanStatusKind.INFO
@@ -183,20 +181,20 @@ fun MonitorScreen(
                     label = sessionLabel,
                     kind = sessionKind,
                     detail = roastSession.profile?.let { profile ->
-                        "Profile：${profile.profileId} · v${profile.profileVersion}"
+                        "設定檔：${profile.profileId} · v${profile.profileVersion}"
                     },
                 )
                 Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                 Text(
                     text = roastSession.latestSample?.let { latest ->
-                        "最新 sample：${latest.readings.size} 個 channel · elapsed ${elapsedLabel(latest.elapsedMillis)}"
-                    } ?: "尚未收到 sample",
+                        "最新資料：${latest.readings.size} 個通道 · 經過 ${elapsedLabel(latest.elapsedMillis)}"
+                    } ?: "尚未收到資料",
                     color = colors.textSecondary,
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                 Text(
-                    text = "已接收 ${roastSession.samples.size} 筆 sample",
+                    text = "已接收 ${roastSession.samples.size} 筆資料",
                     color = colors.textSecondary,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -206,13 +204,13 @@ fun MonitorScreen(
                     horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
                 ) {
                     ArtisanAction(
-                        label = "開始 Session",
+                        label = "開始紀錄",
                         onClick = onStartRoastSession,
                         enabled = roastSession.status == RoastSessionStatus.IDLE,
                         modifier = Modifier.weight(1f),
                     )
                     ArtisanAction(
-                        label = "停止 Session",
+                        label = "停止紀錄",
                         onClick = onStopRoastSession,
                         emphasis = ArtisanActionEmphasis.SECONDARY,
                         enabled = roastSession.status == RoastSessionStatus.RUNNING,
@@ -239,7 +237,6 @@ fun MonitorScreen(
 
             ArtisanSection(
                 title = "連線操作",
-                supportingText = selectedDevice?.name ?: "先從下方裝置清單選擇設備",
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -277,11 +274,10 @@ fun MonitorScreen(
 
             ArtisanSection(
                 title = "裝置",
-                supportingText = "符合目前 Profile 的已配對裝置",
             ) {
                 if (state.pairedDevices.isEmpty()) {
                     ArtisanStatus(
-                        label = "目前沒有符合 Profile 的已配對裝置",
+                        label = "目前沒有可用的已配對設備",
                         kind = ArtisanStatusKind.INFO,
                     )
                 } else {
@@ -329,22 +325,18 @@ fun MonitorScreen(
             }
 
             ArtisanSection(
-                title = "Channel mapping",
-                supportingText = "保留 Profile 的 Channel 1 / Channel 2 語意，不在 UI 猜測 BT / ET",
+                title = "通道對應",
             ) {
                 ArtisanAction(
-                    label = "開啟 Channel mapping 設定",
+                    label = "開啟通道對應設定",
                     onClick = onChannelMapping,
                     emphasis = ArtisanActionEmphasis.SECONDARY,
                 )
             }
 
-            ArtisanSection(
-                title = "Debug 資訊",
-                supportingText = "連線與 Modbus 證據降為次要層級，需要時展開",
-            ) {
+            ArtisanSection(title = "診斷資訊") {
                 ArtisanAction(
-                    label = if (state.debugExpanded) "收合 Debug 資訊" else "顯示 Debug 資訊",
+                    label = if (state.debugExpanded) "收合診斷資訊" else "顯示診斷資訊",
                     onClick = onDebugToggle,
                     emphasis = ArtisanActionEmphasis.SECONDARY,
                 )
@@ -353,23 +345,20 @@ fun MonitorScreen(
                     ArtisanSurface {
                         ArtisanDebugValue("MAC", debug.mac)
                         Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                        ArtisanDebugValue("Last TX HEX", debug.lastTxHex)
+                        ArtisanDebugValue("最後 TX HEX", debug.lastTxHex)
                         Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                        ArtisanDebugValue("Last RX HEX", debug.lastRxHex)
+                        ArtisanDebugValue("最後 RX HEX", debug.lastRxHex)
                         Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                        ArtisanDebugValue("Response time", debug.responseTime)
+                        ArtisanDebugValue("回應時間", debug.responseTime)
                         Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                         ArtisanDebugValue("CRC", debug.crc)
                         Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                        ArtisanDebugValue("Error", debug.lastError)
+                        ArtisanDebugValue("錯誤", debug.lastError)
                     }
                 }
             }
 
-            ArtisanSection(
-                title = "主題",
-                supportingText = "不影響 Bluetooth、polling 或 active Profile",
-            ) {
+            ArtisanSection(title = "主題") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),

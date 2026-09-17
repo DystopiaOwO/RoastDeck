@@ -165,6 +165,7 @@ class ArtisanAppActivity : ComponentActivity() {
     private var roastSessionState by mutableStateOf(RoastSessionSnapshot(status = RoastSessionStatus.IDLE))
     private var eventsState by mutableStateOf<List<RoastEvent>>(emptyList())
     private var prepBeanName by mutableStateOf("")
+    private var dryEndTemperatureC by mutableStateOf("")
     private var customEventName by mutableStateOf("")
     private var recoveryNotice by mutableStateOf<String?>(null)
     private var persistenceNotice by mutableStateOf<String?>(null)
@@ -193,6 +194,10 @@ class ArtisanAppActivity : ComponentActivity() {
         getSharedPreferences("alog-export-destination", MODE_PRIVATE)
     }
 
+    private val roastPreferences by lazy {
+        getSharedPreferences("roast-settings", MODE_PRIVATE)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         screen = savedInstanceState?.getString(KEY_SCREEN)
@@ -200,6 +205,8 @@ class ArtisanAppActivity : ComponentActivity() {
             ?.takeUnless { it == ArtisanAppScreen.ROAST_COMPLETE || it == ArtisanAppScreen.HISTORY_DETAIL }
             ?: ArtisanAppScreen.HOME
         prepBeanName = savedInstanceState?.getString(KEY_PREP_BEAN_NAME).orEmpty()
+        dryEndTemperatureC = savedInstanceState?.getString(KEY_DRY_END_TEMPERATURE_C)
+            ?: roastPreferences.getString(KEY_DRY_END_TEMPERATURE_C, "").orEmpty()
         customEventName = savedInstanceState?.getString(KEY_CUSTOM_EVENT_NAME).orEmpty()
         roastSessionViewModel = ViewModelProvider(this)[RoastSessionViewModel::class.java]
         bindRoastSessionObserver()
@@ -283,8 +290,10 @@ class ArtisanAppActivity : ComponentActivity() {
 
             ArtisanAppScreen.ROAST_PREP -> RoastPrepScreen(
                 beanName = prepBeanName,
+                dryEndTemperatureC = dryEndTemperatureC,
                 monitor = monitorState,
                 onBeanNameChanged = { prepBeanName = it },
+                onDryEndTemperatureChanged = { dryEndTemperatureC = it },
                 onBack = { screen = ArtisanAppScreen.HOME },
                 onStart = ::beginRoast,
             )
@@ -298,8 +307,10 @@ class ArtisanAppActivity : ComponentActivity() {
                 onCustomEventNameChanged = { customEventName = it },
                 onBackToHome = { screen = ArtisanAppScreen.HOME },
                 onCharge = { addRoastEvent(RoastEventTypes.CHARGE) },
+                onDryEnd = { addRoastEvent(RoastEventTypes.DRY_END) },
                 onFirstCrackStart = { addRoastEvent(RoastEventTypes.FIRST_CRACK_START) },
                 onFirstCrackEnd = { addRoastEvent(RoastEventTypes.FIRST_CRACK_END) },
+                onSecondCrackStart = { addRoastEvent(RoastEventTypes.SECOND_CRACK_START) },
                 onDrop = { addRoastEvent(RoastEventTypes.DROP) },
                 onCustomEvent = ::addCustomRoastEvent,
                 onStop = ::finishRoast,
@@ -378,6 +389,7 @@ class ArtisanAppActivity : ComponentActivity() {
         outState.putString(KEY_SELECTED_DEVICE_ADDRESS, selectedDeviceAddress)
         outState.putString(KEY_SCREEN, screen.name)
         outState.putString(KEY_PREP_BEAN_NAME, prepBeanName)
+        outState.putString(KEY_DRY_END_TEMPERATURE_C, dryEndTemperatureC)
         outState.putString(KEY_CUSTOM_EVENT_NAME, customEventName)
         super.onSaveInstanceState(outState)
     }
@@ -442,6 +454,8 @@ class ArtisanAppActivity : ComponentActivity() {
         }
 
         val profile = activeProfile
+        dryEndTemperatureC = dryEndTemperatureC.trim()
+        roastPreferences.edit().putString(KEY_DRY_END_TEMPERATURE_C, dryEndTemperatureC).apply()
         val sessionId = UUID.randomUUID().toString()
         val candidate = RoastSession().start(
             profile = RoastProfileMetadata(
@@ -461,12 +475,12 @@ class ArtisanAppActivity : ComponentActivity() {
             profileSnapshotJson = DeviceProfileSnapshotJson.encode(profile),
             channels = channels,
         )
-        persistenceNotice = "正在建立本機 Session…"
+        persistenceNotice = "正在建立本機烘焙紀錄…"
         backgroundExecutor.execute {
             val result = journalRepository.begin(persisted)
             runOnUiThread {
                 if (!result.saved) {
-                    persistenceNotice = "無法建立本機 Session：${result.errorMessage}"
+                    persistenceNotice = "無法建立本機烘焙紀錄：${result.errorMessage}"
                     return@runOnUiThread
                 }
                 val session = roastSessionViewModel.newSession()
@@ -493,7 +507,7 @@ class ArtisanAppActivity : ComponentActivity() {
             if (candidate.status == RoastSessionStatus.RUNNING) roastSession.stop() else candidate
         } ?: return
         val sessionId = stopped.sessionId ?: return
-        persistenceNotice = "正在完成本機 Session…"
+        persistenceNotice = "正在完成本機烘焙紀錄…"
         backgroundExecutor.execute {
             val result = journalRepository.finish(sessionId, stopped, eventsState)
             val reloaded = if (result.saved) journalRepository.load(sessionId) else null
@@ -533,7 +547,7 @@ class ArtisanAppActivity : ComponentActivity() {
                     roastSession.restore(persisted.snapshot)
                     bindRoastSessionObserver()
                 } else if (roastSession.snapshot().sessionId != persisted.sessionId) {
-                    persistenceNotice = "偵測到另一筆未完成 Session：${persisted.beanName}"
+                    persistenceNotice = "偵測到另一筆未完成烘焙：${persisted.beanName}"
                     return@runOnUiThread
                 }
                 eventStore = RoastEventStore().also { it.restore(persisted.events) }
@@ -542,7 +556,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 activeSessionContext = persisted
                 runningProfileSnapshot = persistedProfile
                 selectedDeviceAddress = selectedDeviceAddress ?: persisted.device.address
-                recoveryNotice = if (wasIdle) "已恢復未完成 Session：${persisted.beanName}" else null
+                recoveryNotice = if (wasIdle) "已恢復未完成烘焙：${persisted.beanName}" else null
                 persistedProfile?.let { profile ->
                     monitorState = monitorState.copy(
                         profileName = profile.displayName,
@@ -554,13 +568,17 @@ class ArtisanAppActivity : ComponentActivity() {
         }
     }
 
-    private fun addRoastEvent(type: RoastEventType, note: String? = null) {
+    private fun addRoastEvent(
+        type: RoastEventType,
+        note: String? = null,
+        timestampMillis: Long = System.currentTimeMillis(),
+    ) {
         if (roastSessionState.status != RoastSessionStatus.RUNNING) return
         try {
             val event = eventStore.addEvent(
                 session = roastSessionState,
                 type = type,
-                timestampMillis = System.currentTimeMillis(),
+                timestampMillis = timestampMillis,
                 temperatureSnapshot = latestTemperatureSnapshot(),
                 note = note,
             )
@@ -569,7 +587,7 @@ class ArtisanAppActivity : ComponentActivity() {
             backgroundExecutor.execute {
                 val result = journalRepository.upsertEvent(sessionId, event)
                 if (!result.saved) {
-                    runOnUiThread { persistenceNotice = "事件已記錄於畫面，但 SQLite 保存失敗：${result.errorMessage}" }
+                    runOnUiThread { persistenceNotice = "事件已記錄，但本機保存失敗：${result.errorMessage}" }
                 }
             }
         } catch (error: Exception) {
@@ -675,9 +693,9 @@ class ArtisanAppActivity : ComponentActivity() {
                 )
             },
             notice = if (roastSessionState.status == RoastSessionStatus.RUNNING) {
-                "已更新未來 Session 的 mapping；目前 RUNNING Session 繼續使用啟動時 snapshot"
+                "已更新下一次烘焙的通道對應；目前烘焙維持原設定"
             } else {
-                "Channel mapping 已更新"
+                "通道對應已更新"
             },
         )
     }
@@ -724,7 +742,7 @@ class ArtisanAppActivity : ComponentActivity() {
     private fun finishProfileImport(imported: ImportedDeviceProfile) {
         try {
             check(roastSessionState.status != RoastSessionStatus.RUNNING) {
-                "請先停止烘焙 Session，再切換或匯入 Profile"
+                "請先停止烘焙，再切換或匯入設定檔"
             }
             if (profileRegistry.find(imported.profile.id) != null) {
                 throw DeviceProfileImportException("設定檔 ID「${imported.profile.id}」已存在，無法重複匯入")
@@ -748,7 +766,7 @@ class ArtisanAppActivity : ComponentActivity() {
         if (profileId == activeProfile.id) return
         try {
             check(roastSessionState.status != RoastSessionStatus.RUNNING) {
-                "請先停止烘焙 Session，再切換 Profile"
+                "請先停止烘焙，再切換設定檔"
             }
             activeProfile = activeProfileManager.selectProfile(profileId)
             resetDeviceSession()
@@ -965,6 +983,8 @@ class ArtisanAppActivity : ComponentActivity() {
 
         if (roastSessionState.status == RoastSessionStatus.RUNNING) {
             val next = roastSession.accept(sample.toRoastSample())
+            roastSessionState = next
+            maybeMarkDryEnd(next, sample.timestampMillis)
             val sessionSample = next.latestSample ?: return
             val sessionId = next.sessionId ?: return
             val debug = RoastSampleDebugSnapshot(
@@ -978,10 +998,28 @@ class ArtisanAppActivity : ComponentActivity() {
                 val result = journalRepository.appendSample(sessionId, sessionSample, debug)
                 if (!result.saved) {
                     runOnUiThread {
-                        persistenceNotice = "即時畫面持續運作，但 sample SQLite 保存失敗：${result.errorMessage}"
+                        persistenceNotice = "即時畫面持續運作，但本機資料保存失敗：${result.errorMessage}"
                     }
                 }
             }
+        }
+    }
+
+    private fun maybeMarkDryEnd(snapshot: RoastSessionSnapshot, timestampMillis: Long) {
+        if (eventsState.any { it.type.id == RoastEventTypes.DRY_END.id }) return
+        if (eventsState.none { it.type.id == RoastEventTypes.CHARGE.id }) return
+        if (eventsState.any { it.type.id == RoastEventTypes.FIRST_CRACK_START.id }) return
+        val threshold = dryEndTemperatureC.toDoubleOrNull() ?: return
+        val btChannelId = activeSessionContext?.channels
+            ?.firstOrNull { it.semanticRole == RoastChannelSemanticRole.BT }
+            ?.channelId
+            ?: return
+        val currentBeanTemperature = snapshot.latestSample?.readings
+            ?.firstOrNull { it.channelId == btChannelId && it.error == null }
+            ?.value
+            ?: return
+        if (currentBeanTemperature >= threshold) {
+            addRoastEvent(RoastEventTypes.DRY_END, timestampMillis = timestampMillis)
         }
     }
 
@@ -1033,7 +1071,7 @@ class ArtisanAppActivity : ComponentActivity() {
 
     private fun buildAlog(): ArtisanAlogDocument? {
         val session = exportTarget() ?: run {
-            showExportNotice("目前畫面沒有可匯出的 STOPPED Session")
+            showExportNotice("目前畫面沒有可匯出的已完成烘焙紀錄")
             return null
         }
         return try {
@@ -1125,6 +1163,7 @@ class ArtisanAppActivity : ComponentActivity() {
         private const val KEY_SELECTED_DEVICE_ADDRESS = "selectedDeviceAddress"
         private const val KEY_SCREEN = "screen"
         private const val KEY_PREP_BEAN_NAME = "prepBeanName"
+        private const val KEY_DRY_END_TEMPERATURE_C = "dryEndTemperatureC"
         private const val KEY_CUSTOM_EVENT_NAME = "customEventName"
         private const val PROFILE_DIRECTORY_NAME = "device-profiles"
         private const val KEY_DRIVE_TREE_URI = "driveTreeUri"

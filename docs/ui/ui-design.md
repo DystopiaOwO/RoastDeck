@@ -35,6 +35,10 @@ Warm Workshop is an approachable working surface for long monitoring sessions:
   controls. Radius is not used to make every element look like a pill.
 - Temperature values use tabular/monospace numerals for alignment; labels and
   explanatory copy use the platform sans-serif style.
+- Primary screens use concise labels and visible state. They do not include
+  explanatory paragraphs about SQLite, session timebase, protocol mapping,
+  export internals, or UI information architecture. Keep necessary raw data in
+  the debug/detail surface and keep implementation rationale in `docs/`.
 - Terracotta is the brand accent for primary actions and selected states. It is
   not used as the only error/success signal.
 - Motion is gentle and purposeful: short state feedback and standard content
@@ -79,6 +83,21 @@ border / accent / success / warning / danger / info
   support in addition to their semantic color.
 - Charts or dense grids must preserve readable labels, adequate spacing, and a
   clear empty/error state in both Light and Dark.
+- The live roast workspace keeps current temperature and RoR in the same
+  metric surface for each displayed channel.
+- Roast event actions are a stateful progression: Charge -> Dry End -> First
+  Crack Start. After First Crack Start, the user can either Drop directly or
+  continue through First Crack End -> Second Crack Start -> Drop.
+- Dry End can be marked manually or automatically when an optional bean-
+  temperature threshold is reached and an explicit BT mapping exists. When BT
+  is unknown, automatic marking is disabled rather than inferred from channel
+  order.
+- The mobile action surface does not provide Second Crack End. Existing
+  Second Crack End events remain readable and exportable for compatibility.
+  Only currently valid actions are shown in the floating action area; custom
+  events remain available separately.
+- When semantic mapping is unavailable, use human-readable neutral labels such
+  as `溫度 A` / `溫度 B`; never infer BT/ET from channel order.
 
 ## Accessibility and interaction guardrails
 
@@ -91,6 +110,11 @@ border / accent / success / warning / danger / info
 - Loading, empty, error, and disabled states are explicit and readable.
 - Chinese is the primary copy; English is an alternate localization, not a
   second visual design.
+- Technical identifiers such as BT, ET, °C/min, MAC, and `.alog` may remain
+  where they identify data or an action. English implementation labels such as
+  `Elapsed`, `Profile`, `Session`, `Raw`, and `Channel mapping` must not be
+  used as the default user-facing copy when a clear Traditional Chinese label
+  exists.
 
 ## Reference workflow
 

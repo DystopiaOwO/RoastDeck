@@ -404,7 +404,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showChannelMappingNotice() {
         monitorState = monitorState.copy(
-            notice = "Channel mapping：目前保留 Channel 1 / Channel 2，尚未指定 BT / ET",
+            notice = "通道對應：目前保留通道 1／通道 2，尚未指定 BT／ET",
         )
     }
 

@@ -69,7 +69,6 @@ private fun ThemeDemoScreen(
         ) {
             ArtisanSection(
                 title = "ArtisanTheme 示範",
-                supportingText = "Warm Workshop 視覺語言與淺色／深色 token 預覽",
             ) {
                 ArtisanStatus("已連線", ArtisanStatusKind.CONNECTED, "OLOMO 示範裝置")
             }
@@ -113,8 +112,7 @@ private fun ThemeDemoScreen(
             }
 
             ArtisanSection(
-                title = "裝置與 Profile",
-                supportingText = "元件只接收畫面狀態，不直接操作藍牙或 Modbus",
+                title = "裝置與設定檔",
             ) {
                 ArtisanDeviceRow(
                     name = "OLOMO_示範",
@@ -134,7 +132,7 @@ private fun ThemeDemoScreen(
                 )
             }
 
-            ArtisanSection(title = "Debug 資訊") {
+            ArtisanSection(title = "診斷資訊") {
                 ArtisanSurface(raised = false) {
                     ArtisanDebugValue("目前模式", mode.displayName())
                     Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))

@@ -18,6 +18,12 @@ localization.
   parser APIs.
 - Components do not own feature navigation or persistence.
 - Avoid stacking components into an undifferentiated grid of cards.
+- Main-flow UI shows decisions, current state, data, and actions. It does not
+  explain the app architecture, persistence implementation, protocol boundary,
+  or review rationale.
+- New components must not add a free-form explanatory paragraph to a section.
+  Use a visible state, error, empty-state action, or a documentation change
+  when the information is necessary.
 
 ## Components
 
@@ -36,11 +42,12 @@ localization.
 
 ### `ArtisanSection`
 
-- Purpose: title/supporting-copy hierarchy around one feature group.
-- Props: `title`, optional `supportingText`, content slot, `modifier`.
-- Variants/states: title-only and title-plus-supporting-copy.
+- Purpose: title hierarchy around one feature group.
+- Props: `title`, content slot, `modifier`.
+- Variants/states: title-only.
 - Forbidden: using a section title as a replacement for a screen title or
-  nesting more than one unrelated workflow under one section.
+  nesting more than one unrelated workflow under one section. Do not use a
+  section title to introduce implementation notes or instructional prose.
 - Accessibility: heading hierarchy must remain meaningful in the host screen.
 - Reuse: Monitor, Device/Profile management, Debug, Settings.
 - References: `screenshots/warm-workshop-light.png` and Dark counterpart.

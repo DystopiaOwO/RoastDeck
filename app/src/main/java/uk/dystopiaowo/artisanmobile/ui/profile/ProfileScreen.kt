@@ -74,7 +74,6 @@ fun ProfileScreen(
 
             ArtisanSection(
                 title = "裝置設定檔管理",
-                supportingText = "管理目前使用的設備設定與本機匯入的設定檔",
             ) {
                 ArtisanStatus(
                     label = "目前啟用的設定檔：${state.activeProfileName}",
@@ -85,7 +84,6 @@ fun ProfileScreen(
 
             ArtisanSection(
                 title = "設定檔清單",
-                supportingText = "選擇後會立即切換並保存，下次啟動會還原",
             ) {
                 state.profiles.forEachIndexed { index, profile ->
                     ArtisanProfileRow(
@@ -108,7 +106,6 @@ fun ProfileScreen(
 
             ArtisanSection(
                 title = "匯入本機設定檔",
-                supportingText = "選擇版本化的 JSON 檔案；驗證成功後會立即啟用",
             ) {
                 ArtisanAction(
                     label = if (state.importing) "驗證與匯入中…" else "從本機檔案匯入",
@@ -127,7 +124,6 @@ fun ProfileScreen(
             if (state.failures.isNotEmpty()) {
                 ArtisanSection(
                     title = "載入問題",
-                    supportingText = "無效或損毀的檔案不會加入 Profile 清單；目前仍使用可用的 Profile",
                 ) {
                     state.failures.forEach { failure ->
                         ArtisanStatus(
@@ -141,7 +137,6 @@ fun ProfileScreen(
 
             ArtisanSection(
                 title = "主題",
-                supportingText = "只改變顯示，不影響 active Profile 或設備連線",
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

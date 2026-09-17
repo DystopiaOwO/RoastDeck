@@ -37,7 +37,6 @@ fun RoastChart(
     channels: List<RoastChartChannelDefinition>,
     modifier: Modifier = Modifier,
     title: String = "即時溫度曲線",
-    supportingText: String = "以 Roast Session elapsed time 為 X 軸；缺值會保留時間軸並中斷該曲線。",
 ) {
     val model = remember(snapshot.samples, snapshot.elapsedMillis, channels) {
         RoastChartModelFactory.create(snapshot, channels)
@@ -51,12 +50,6 @@ fun RoastChart(
             style = MaterialTheme.typography.titleMedium,
         )
         Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-        Text(
-            text = supportingText,
-            color = colors.textSecondary,
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
 
         if (model.series.isEmpty()) {
             ArtisanStatus(
@@ -65,9 +58,8 @@ fun RoastChart(
             )
         } else if (!model.hasValues) {
             ArtisanStatus(
-                label = "等待標準化 sample",
+                label = "等待溫度資料",
                 kind = ArtisanStatusKind.INFO,
-                detail = "收到溫度資料後會在此更新曲線。",
             )
         } else {
             RoastChartLegend(model = model, colors = colors)
@@ -108,7 +100,7 @@ private fun RoastChartLatestValues(
 ) {
     val colors = ArtisanTheme.colors
     Text(
-        text = "目前值 · elapsed ${elapsedLabel(snapshot.elapsedMillis)}",
+        text = "目前值 · 經過 ${elapsedLabel(snapshot.elapsedMillis)}",
         color = colors.textSecondary,
         style = MaterialTheme.typography.labelMedium,
     )

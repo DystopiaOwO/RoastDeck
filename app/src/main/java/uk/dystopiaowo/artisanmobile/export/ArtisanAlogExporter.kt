@@ -133,7 +133,7 @@ object ArtisanAlogExporter {
         role: RoastChannelSemanticRole,
     ) = session.channels.singleOrNull { it.semanticRole == role }
         ?: throw ArtisanAlogExportException(
-            "缺少唯一的 ${role.name} Channel mapping；請先在設備監控頁設定 BT / ET"
+            "缺少唯一的 ${role.name} 通道對應；請先在設備監控頁設定 BT / ET"
         )
 
     private fun validateCelsius(unit: String?, label: String) {

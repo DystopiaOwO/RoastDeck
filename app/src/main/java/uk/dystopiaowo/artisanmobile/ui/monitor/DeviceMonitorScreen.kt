@@ -78,7 +78,6 @@ fun DeviceMonitorScreen(
 
             ArtisanSection(
                 title = "設備監控",
-                supportingText = "Bluetooth、Profile、通道與診斷集中在這裡；烘焙工作區不顯示設備管理。",
             ) {
                 ArtisanStatus(connectionLabel, connectionKind, state.selectedDeviceName ?: "尚未選擇裝置")
                 state.connectionDetail?.let {
@@ -87,7 +86,7 @@ fun DeviceMonitorScreen(
                 }
                 Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                 Text(
-                    "Profile：${state.profileName} · 最後更新：${state.lastUpdate}",
+                    "設定檔：${state.profileName} · 最後更新：${state.lastUpdate}",
                     color = colors.textSecondary,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -108,7 +107,7 @@ fun DeviceMonitorScreen(
                         label = channel.label,
                         value = channel.value,
                         unit = channel.unit,
-                        detail = "Raw：${channel.rawValue}",
+                        detail = "原始值：${channel.rawValue}",
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -118,7 +117,7 @@ fun DeviceMonitorScreen(
                     label = channel.label,
                     value = channel.value,
                     unit = channel.unit,
-                    detail = "Raw：${channel.rawValue}",
+                        detail = "原始值：${channel.rawValue}",
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -128,7 +127,6 @@ fun DeviceMonitorScreen(
 
             ArtisanSection(
                 title = "連線操作",
-                supportingText = selectedDevice?.name ?: "先從下方裝置清單選擇設備",
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -161,9 +159,9 @@ fun DeviceMonitorScreen(
                 ArtisanStatus(state.notice, ArtisanStatusKind.INFO)
             }
 
-            ArtisanSection("裝置", "符合目前 Profile 的已配對裝置") {
+            ArtisanSection("裝置") {
                 if (state.pairedDevices.isEmpty()) {
-                    ArtisanStatus("目前沒有符合 Profile 的已配對裝置", ArtisanStatusKind.INFO)
+                    ArtisanStatus("目前沒有可用的已配對設備", ArtisanStatusKind.INFO)
                 } else {
                     state.pairedDevices.forEach { device ->
                         ArtisanDeviceRow(
@@ -206,8 +204,7 @@ fun DeviceMonitorScreen(
             }
 
             ArtisanSection(
-                title = "Channel mapping",
-                supportingText = "BT / ET 是 Session 與匯出的語意快照；不修改 Modbus channel identity。",
+                title = "通道對應",
             ) {
                 mappings.forEach { mapping ->
                     ArtisanSurface(modifier = Modifier.fillMaxWidth()) {
@@ -236,9 +233,9 @@ fun DeviceMonitorScreen(
                 }
             }
 
-            ArtisanSection("Debug 資訊", "第三層診斷資料，需要時展開") {
+            ArtisanSection("診斷資訊") {
                 ArtisanAction(
-                    if (state.debugExpanded) "收合 Debug 資訊" else "顯示 Debug 資訊",
+                    if (state.debugExpanded) "收合診斷資訊" else "顯示診斷資訊",
                     onDebugToggle,
                     emphasis = ArtisanActionEmphasis.SECONDARY,
                 )
@@ -246,11 +243,11 @@ fun DeviceMonitorScreen(
                     Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                     ArtisanSurface {
                         ArtisanDebugValue("MAC", debug.mac)
-                        ArtisanDebugValue("Last TX HEX", debug.lastTxHex)
-                        ArtisanDebugValue("Last RX HEX", debug.lastRxHex)
-                        ArtisanDebugValue("Response time", debug.responseTime)
+                        ArtisanDebugValue("最後 TX HEX", debug.lastTxHex)
+                        ArtisanDebugValue("最後 RX HEX", debug.lastRxHex)
+                        ArtisanDebugValue("回應時間", debug.responseTime)
                         ArtisanDebugValue("CRC", debug.crc)
-                        ArtisanDebugValue("Error", debug.lastError)
+                        ArtisanDebugValue("錯誤", debug.lastError)
                     }
                 }
             }
