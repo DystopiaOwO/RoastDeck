@@ -2,9 +2,9 @@
 
 Database: `artisan-mobile.db`
 
-Schema version: **1**
+Schema version: **2**
 
-ART-20 是專案第一次正式把 RUNNING Roast Session 落到 SQLite，因此 database v1 是 initial schema，不是從既有 SQLite table 升級。`SQLiteOpenHelper.onUpgrade()` 使用明確 version step；未來 schema 必須逐版 migration，不允許 destructive fallback。
+ART-20 是專案第一次正式把 RUNNING Roast Session 落到 SQLite；database v1 是 initial schema。v2 新增 `roast_readings.raw_value`，保留 Modbus register 尚未套用 Profile scale 前的整數值。`SQLiteOpenHelper.onUpgrade()` 使用明確 version step；未來 schema 必須逐版 migration，不允許 destructive fallback。
 
 舊 ART-13 `.roast-session` file model 不自動假裝成完整 ART-20 record：舊格式缺豆子名稱、完整 DeviceProfile JSON、device identity、ET/BT semantic snapshot 與 sample debug，直接搬移會違反「不可靜默丟失／捏造資料」原則。若未來要提供 legacy import，必須做成顯式 migration/import flow 並標示缺失欄位。
 
@@ -63,6 +63,7 @@ The current driver exposes one aggregate debug snapshot per `ModbusSample`, not 
 
 - `(sample_id, channel_id)` composite PK
 - `value REAL NULL`
+- `raw_value INTEGER NULL`（設備回傳的 raw register value）
 - `unit TEXT NULL`
 - `error TEXT NULL`
 
@@ -101,8 +102,12 @@ App event
 
 Stop
   -> RoastSession.stop()
-  -> finish()
+  -> finish(expected event timeline reconciliation)
   -> row status STOPPED
 ```
 
-A SQLite write failure does not fabricate success. Live UI can continue receiving samples, but the presentation coordinator surfaces that persistence failed. STOPPED `.alog` export reads the completed SQLite record, not transient Monitor UI state.
+A SQLite write failure does not fabricate success. Live UI can continue receiving samples, but the presentation coordinator keeps completion pending and exposes a retry action. `finish()` reconciles the in-memory event timeline in the same transaction and verifies sample/event completeness before changing the row to STOPPED. STOPPED `.alog` export reads the completed SQLite record, not transient Monitor UI state.
+
+## Migration
+
+`v1 -> v2` runs `ALTER TABLE roast_readings ADD COLUMN raw_value INTEGER`. Existing readings remain valid with `NULL`; new readings preserve raw values when the driver provides them.

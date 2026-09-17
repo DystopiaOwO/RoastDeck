@@ -93,11 +93,36 @@ interface RoastJournalRepository {
 
     fun upsertEvent(sessionId: String, event: RoastEvent): RoastSessionSaveResult
 
-    fun finish(sessionId: String, stoppedSnapshot: RoastSessionSnapshot): RoastSessionSaveResult
+    fun finish(
+        sessionId: String,
+        stoppedSnapshot: RoastSessionSnapshot,
+        expectedEvents: List<RoastEvent> = emptyList(),
+    ): RoastSessionSaveResult
 
     fun load(sessionId: String): RoastPersistedSession?
 
     fun loadRunning(): RoastPersistedSession?
 
     fun listCompleted(): List<RoastPersistedSession>
+}
+
+/** Keeps a failed STOPPED snapshot available until SQLite completion succeeds. */
+class RoastCompletionRetryState {
+    private var pending: RoastSessionSnapshot? = null
+
+    val isPending: Boolean
+        get() = pending != null
+
+    fun snapshotForAttempt(current: RoastSessionSnapshot): RoastSessionSnapshot? =
+        pending ?: current.takeIf { it.status == RoastSessionStatus.STOPPED || it.status == RoastSessionStatus.RUNNING }
+
+    fun markFailed(stopped: RoastSessionSnapshot) {
+        require(stopped.status == RoastSessionStatus.STOPPED) { "failed completion must retain STOPPED snapshot" }
+        require(!stopped.sessionId.isNullOrBlank()) { "failed completion must retain session id" }
+        pending = stopped
+    }
+
+    fun markCompleted() {
+        pending = null
+    }
 }

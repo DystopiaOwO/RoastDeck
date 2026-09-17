@@ -10,11 +10,13 @@ data class RoastProfileMetadata(
     }
 }
 
-data class RoastChannelReading(
+data class RoastChannelReading @JvmOverloads constructor(
     val channelId: String,
     val value: Double?,
     val unit: String?,
     val error: String? = null,
+    /** Raw register value received from the device before profile scaling. */
+    val rawValue: Int? = null,
 ) {
     init {
         require(channelId.isNotBlank()) { "channelId must not be blank" }

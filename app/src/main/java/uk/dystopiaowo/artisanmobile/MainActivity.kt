@@ -602,6 +602,7 @@ class MainActivity : ComponentActivity() {
                 value = reading.scaledValue,
                 unit = reading.unit,
                 error = reading.error,
+                rawValue = reading.rawValue,
             )
         },
     )

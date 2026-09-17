@@ -22,7 +22,7 @@ import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 
 /**
- * SQLite v1 implementation of ART-20's live journal contract.
+ * SQLite v2 implementation of ART-20's live journal contract.
  *
  * Room was evaluated, but this repository deliberately uses Android's platform
  * SQLiteOpenHelper for v1 so ART-20 does not add a KSP/compiler toolchain only
@@ -140,6 +140,7 @@ class SQLiteRoastJournalRepository(context: Context) : RoastJournalRepository {
     override fun finish(
         sessionId: String,
         stoppedSnapshot: RoastSessionSnapshot,
+        expectedEvents: List<RoastEvent>,
     ): RoastSessionSaveResult = result(sessionId) {
         require(stoppedSnapshot.status == RoastSessionStatus.STOPPED) { "finish requires STOPPED snapshot" }
         val db = helper.writableDatabase
@@ -155,6 +156,30 @@ class SQLiteRoastJournalRepository(context: Context) : RoastJournalRepository {
             }
             check(persistedSampleCount == stoppedSnapshot.samples.size) {
                 "sample persistence incomplete: expected ${stoppedSnapshot.samples.size}, found $persistedSampleCount"
+            }
+            // The live event write is intentionally best-effort so it cannot
+            // interrupt sampling. Reconcile the in-memory event timeline in
+            // the same transaction before archiving the session, so a failed
+            // event upsert can never disappear from the completed .alog.
+            expectedEvents.forEach { event ->
+                db.delete(
+                    "event_temperature_snapshots",
+                    "session_id = ? AND event_id = ?",
+                    arrayOf(sessionId, event.id),
+                )
+                db.delete("roast_events", "session_id = ? AND event_id = ?", arrayOf(sessionId, event.id))
+                insertEvent(db, sessionId, event)
+            }
+            val persistedEventIds = db.rawQuery(
+                "SELECT event_id FROM roast_events WHERE session_id = ? ORDER BY event_id",
+                arrayOf(sessionId),
+            ).use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) add(cursor.getString(0))
+                }
+            }
+            check(persistedEventIds.toSet() == expectedEvents.map { it.id }.toSet()) {
+                "event persistence incomplete: expected ${expectedEvents.size}, found ${persistedEventIds.size}"
             }
             val count = db.update(
                 "roast_sessions",
@@ -224,6 +249,7 @@ class SQLiteRoastJournalRepository(context: Context) : RoastJournalRepository {
                 put("sample_id", sampleId)
                 put("channel_id", reading.channelId)
                 if (reading.value == null) putNull("value") else put("value", reading.value)
+                if (reading.rawValue == null) putNull("raw_value") else put("raw_value", reading.rawValue)
                 putNullable("unit", reading.unit)
                 putNullable("error", reading.error)
             })
@@ -320,7 +346,7 @@ class SQLiteRoastJournalRepository(context: Context) : RoastJournalRepository {
         }
         val samples = sampleRows.map { row ->
             val readings = db.rawQuery(
-                "SELECT channel_id, value, unit, error FROM roast_readings WHERE sample_id = ? ORDER BY rowid",
+                "SELECT channel_id, value, raw_value, unit, error FROM roast_readings WHERE sample_id = ? ORDER BY rowid",
                 arrayOf(row.id.toString()),
             ).use { cursor ->
                 buildList {
@@ -329,8 +355,9 @@ class SQLiteRoastJournalRepository(context: Context) : RoastJournalRepository {
                             RoastChannelReading(
                                 channelId = cursor.getString(0),
                                 value = cursor.nullableDouble(1),
-                                unit = cursor.nullableString(2),
-                                error = cursor.nullableString(3),
+                                rawValue = cursor.nullableInt(2),
+                                unit = cursor.nullableString(3),
+                                error = cursor.nullableString(4),
                             )
                         )
                     }
@@ -455,21 +482,25 @@ private class RoastDatabaseHelper(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onCreate(db: SQLiteDatabase) {
-        createSchemaV1(db)
+        createSchemaV2(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         var version = oldVersion
         if (version < 1) {
-            createSchemaV1(db)
-            version = 1
+            createSchemaV2(db)
+            version = 2
+        }
+        if (version < 2) {
+            db.execSQL("ALTER TABLE roast_readings ADD COLUMN raw_value INTEGER")
+            version = 2
         }
         check(version == newVersion) {
             "No SQLite migration from version $oldVersion to $newVersion"
         }
     }
 
-    private fun createSchemaV1(db: SQLiteDatabase) {
+    private fun createSchemaV2(db: SQLiteDatabase) {
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS roast_sessions (
@@ -532,6 +563,7 @@ private class RoastDatabaseHelper(context: Context) : SQLiteOpenHelper(
                 sample_id INTEGER NOT NULL REFERENCES roast_samples(id) ON DELETE CASCADE,
                 channel_id TEXT NOT NULL,
                 value REAL,
+                raw_value INTEGER,
                 unit TEXT,
                 error TEXT,
                 PRIMARY KEY(sample_id, channel_id)
@@ -572,7 +604,7 @@ private class RoastDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     private companion object {
         const val DATABASE_NAME = "artisan-mobile.db"
-        const val DATABASE_VERSION = 1
+        const val DATABASE_VERSION = 2
     }
 }
 
@@ -587,4 +619,5 @@ private fun ContentValues.putNullable(key: String, value: Long?) {
 private fun Cursor.nullableString(index: Int): String? = if (isNull(index)) null else getString(index)
 private fun Cursor.nullableLong(index: Int): Long? = if (isNull(index)) null else getLong(index)
 private fun Cursor.nullableDouble(index: Int): Double? = if (isNull(index)) null else getDouble(index)
+private fun Cursor.nullableInt(index: Int): Int? = if (isNull(index)) null else getInt(index)
 private fun Cursor.nullableBoolean(index: Int): Boolean? = if (isNull(index)) null else getInt(index) != 0

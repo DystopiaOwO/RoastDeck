@@ -52,6 +52,7 @@ import uk.dystopiaowo.artisanmobile.roast.RoastEventTemperatureSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastEventType
 import uk.dystopiaowo.artisanmobile.roast.RoastEventTypes
 import uk.dystopiaowo.artisanmobile.roast.RoastJournalRepository
+import uk.dystopiaowo.artisanmobile.roast.RoastCompletionRetryState
 import uk.dystopiaowo.artisanmobile.roast.RoastPersistedSession
 import uk.dystopiaowo.artisanmobile.roast.RoastProfileMetadata
 import uk.dystopiaowo.artisanmobile.roast.RoastRateOfRiseCalculator
@@ -186,6 +187,7 @@ class ArtisanAppActivity : ComponentActivity() {
     private var selectedDevice: BluetoothDeviceInfo? = null
     private var pollingSession: ModbusPollingSession? = null
     private var pendingExport: ArtisanAlogDocument? = null
+    private val completionRetryState = RoastCompletionRetryState()
 
     private val drivePreferences by lazy {
         getSharedPreferences("alog-export-destination", MODE_PRIVATE)
@@ -301,6 +303,8 @@ class ArtisanAppActivity : ComponentActivity() {
                 onDrop = { addRoastEvent(RoastEventTypes.DROP) },
                 onCustomEvent = ::addCustomRoastEvent,
                 onStop = ::finishRoast,
+                stopEnabled = completionRetryState.isPending || roastSessionState.status == RoastSessionStatus.RUNNING,
+                stopLabel = if (completionRetryState.isPending) "重試保存" else "停止烘焙",
             )
 
             ArtisanAppScreen.ROAST_COMPLETE -> completedSession?.let { session ->
@@ -473,6 +477,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 activeSessionContext = persisted
                 runningProfileSnapshot = profile
                 completedSession = null
+                completionRetryState.markCompleted()
                 recoveryNotice = null
                 persistenceNotice = null
                 customEventName = ""
@@ -484,21 +489,22 @@ class ArtisanAppActivity : ComponentActivity() {
 
     private fun finishRoast() {
         val current = roastSession.snapshot()
-        val stopped = when (current.status) {
-            RoastSessionStatus.RUNNING -> roastSession.stop()
-            RoastSessionStatus.STOPPED -> current
-            RoastSessionStatus.IDLE -> return
-        }
+        val stopped = completionRetryState.snapshotForAttempt(current)?.let { candidate ->
+            if (candidate.status == RoastSessionStatus.RUNNING) roastSession.stop() else candidate
+        } ?: return
         val sessionId = stopped.sessionId ?: return
         persistenceNotice = "正在完成本機 Session…"
         backgroundExecutor.execute {
-            val result = journalRepository.finish(sessionId, stopped)
+            val result = journalRepository.finish(sessionId, stopped, eventsState)
             val reloaded = if (result.saved) journalRepository.load(sessionId) else null
             runOnUiThread {
                 if (!result.saved || reloaded == null) {
-                    persistenceNotice = "Session 已停止，但 SQLite 完成保存失敗：${result.errorMessage ?: "無法重新讀取"}；請按停止操作重試"
+                    completionRetryState.markFailed(stopped)
+                    persistenceNotice = "完成保存失敗：${result.errorMessage ?: "無法重新讀取"}；請重試保存"
+                    screen = ArtisanAppScreen.ROAST_WORKSPACE
                     return@runOnUiThread
                 }
+                completionRetryState.markCompleted()
                 completedSession = reloaded
                 activeSessionContext = reloaded
                 runningProfileSnapshot = null
@@ -532,6 +538,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 }
                 eventStore = RoastEventStore().also { it.restore(persisted.events) }
                 eventsState = persisted.events
+                completionRetryState.markCompleted()
                 activeSessionContext = persisted
                 runningProfileSnapshot = persistedProfile
                 selectedDeviceAddress = selectedDeviceAddress ?: persisted.device.address
@@ -1013,6 +1020,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 value = reading.scaledValue,
                 unit = reading.unit,
                 error = reading.error,
+                rawValue = reading.rawValue,
             )
         },
     )

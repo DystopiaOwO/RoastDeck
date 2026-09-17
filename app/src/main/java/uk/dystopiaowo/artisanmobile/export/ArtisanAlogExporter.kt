@@ -86,10 +86,10 @@ object ArtisanAlogExporter {
             "timex" to PyValue.ListValue(samples.map { PyValue.FloatValue(it.elapsedMillis / 1000.0) }),
             "temp1" to PyValue.ListValue(samples.map { sample -> PyValue.FloatValue(temperature(sample, etChannel.channelId)) }),
             "temp2" to PyValue.ListValue(samples.map { sample -> PyValue.FloatValue(temperature(sample, btChannel.channelId)) }),
-            "specialevents" to PyValue.ListValue(emptyList()),
-            "specialeventstype" to PyValue.ListValue(emptyList()),
-            "specialeventsvalue" to PyValue.ListValue(emptyList()),
-            "specialeventsStrings" to PyValue.ListValue(emptyList()),
+            "specialevents" to PyValue.ListValue(specialEventIndexes(samples, session.events).map { PyValue.IntValue(it.toLong()) }),
+            "specialeventstype" to PyValue.ListValue(specialEventIndexes(samples, session.events).map { PyValue.IntValue(4L) }),
+            "specialeventsvalue" to PyValue.ListValue(specialEventIndexes(samples, session.events).map { PyValue.IntValue(0L) }),
+            "specialeventsStrings" to PyValue.ListValue(specialEvents(session.events).map { PyValue.Str(it.type.displayName) }),
             "default_etypes" to PyValue.ListValue(
                 listOf(false, false, true, false, true).map(PyValue::Bool)
             ),
@@ -150,14 +150,14 @@ object ArtisanAlogExporter {
     /** Artisan 3.2.1 timeindex: CHARGE, DRYe, FCs, FCe, SCs, SCe, DROP, COOL. */
     private fun buildTimeIndex(samples: List<RoastSessionSample>, events: List<RoastEvent>): List<Int> {
         val byType = events.associateBy { it.type.id }
-        fun index(typeId: String): Int {
-            val event = byType[typeId] ?: return 0
+        fun index(typeId: String, missing: Int = 0): Int {
+            val event = byType[typeId] ?: return missing
             return samples.indices.minByOrNull { index ->
                 kotlin.math.abs(samples[index].elapsedMillis - event.elapsedMillis)
             } ?: 0
         }
         return listOf(
-            index(RoastEventTypes.CHARGE.id),
+            index(RoastEventTypes.CHARGE.id, missing = -1),
             index(RoastEventTypes.DRY_END.id),
             index(RoastEventTypes.FIRST_CRACK_START.id),
             index(RoastEventTypes.FIRST_CRACK_END.id),
@@ -166,6 +166,19 @@ object ArtisanAlogExporter {
             index(RoastEventTypes.DROP.id),
             0,
         )
+    }
+
+    private fun specialEvents(events: List<RoastEvent>): List<RoastEvent> = events
+        .filterNot { event -> RoastEventTypes.BUILT_IN.any { it.id == event.type.id } }
+        .sortedWith(compareBy<RoastEvent> { it.elapsedMillis }.thenBy { it.id })
+
+    private fun specialEventIndexes(
+        samples: List<RoastSessionSample>,
+        events: List<RoastEvent>,
+    ): List<Int> = specialEvents(events).map { event ->
+        samples.indices.minByOrNull { index ->
+            kotlin.math.abs(samples[index].elapsedMillis - event.elapsedMillis)
+        } ?: 0
     }
 
     private fun extension(session: RoastPersistedSession, startMillis: Long, endMillis: Long): PyValue {
@@ -191,6 +204,7 @@ object ArtisanAlogExporter {
                             linkedMapOf(
                                 "channel_id" to PyValue.Str(reading.channelId),
                                 "value" to reading.value.pyNullable(),
+                                "raw_value" to reading.rawValue.pyNullable(),
                                 "unit" to reading.unit.pyNullable(),
                                 "error" to reading.error.pyNullable(),
                             )
@@ -314,6 +328,7 @@ private sealed interface PyValue {
 }
 
 private fun String?.pyNullable(): PyValue = if (this == null) PyValue.NoneValue else PyValue.Str(this)
+private fun Int?.pyNullable(): PyValue = if (this == null) PyValue.NoneValue else PyValue.IntValue(this.toLong())
 private fun Double?.pyNullable(): PyValue = if (this == null) PyValue.NoneValue else PyValue.FloatValue(this)
 private fun Long?.pyNullable(): PyValue = if (this == null) PyValue.NoneValue else PyValue.IntValue(this)
 private fun Boolean?.pyNullable(): PyValue = if (this == null) PyValue.NoneValue else PyValue.Bool(this)

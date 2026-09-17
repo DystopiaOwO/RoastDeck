@@ -178,6 +178,8 @@ fun RoastWorkspaceScreen(
     onDrop: () -> Unit,
     onCustomEvent: () -> Unit,
     onStop: () -> Unit,
+    stopEnabled: Boolean = session.status == RoastSessionStatus.RUNNING,
+    stopLabel: String = "停止烘焙",
 ) {
     AppPage {
         ArtisanAction("返回主選單", onBackToHome, emphasis = ArtisanActionEmphasis.SECONDARY)
@@ -247,11 +249,11 @@ fun RoastWorkspaceScreen(
 
         ArtisanSection("操作", "Android Back / 返回主選單不會停止 Session") {
             ArtisanAction(
-                "停止烘焙",
+                stopLabel,
                 onStop,
                 modifier = Modifier.fillMaxWidth(),
                 emphasis = ArtisanActionEmphasis.SECONDARY,
-                enabled = session.status == RoastSessionStatus.RUNNING,
+                enabled = stopEnabled,
             )
         }
     }
@@ -484,7 +486,7 @@ private fun OtherChannelAndErrorDetails(
         others.forEach { reading ->
             ArtisanDebugValue(
                 reading.channelId,
-                "${reading.value?.let { String.format(Locale.US, "%.1f", it) } ?: "—"}${reading.unit?.let { " $it" }.orEmpty()}",
+                "${reading.value?.let { String.format(Locale.US, "%.1f", it) } ?: "—"}${reading.unit?.let { " $it" }.orEmpty()} · raw ${reading.rawValue ?: "—"}",
             )
         }
         errors.forEach { reading ->
@@ -557,6 +559,9 @@ private fun SessionDetailSection(session: RoastPersistedSession) {
         }
         ArtisanDebugValue("Samples", session.snapshot.samples.size.toString())
         ArtisanDebugValue("Events", session.events.size.toString())
+        session.snapshot.latestSample?.readings?.forEach { reading ->
+            ArtisanDebugValue("Raw ${reading.channelId}", reading.rawValue?.toString() ?: "—")
+        }
     }
 }
 
