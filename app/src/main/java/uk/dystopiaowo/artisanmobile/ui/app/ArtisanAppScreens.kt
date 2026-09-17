@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -21,16 +22,22 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole
 import uk.dystopiaowo.artisanmobile.roast.RoastEvent
 import uk.dystopiaowo.artisanmobile.roast.RoastEventTypes
@@ -183,7 +190,6 @@ fun RoastWorkspaceScreen(
     onCustomEventNameChanged: (String) -> Unit,
     onBackToHome: () -> Unit,
     onCharge: () -> Unit,
-    onDryEnd: () -> Unit,
     onFirstCrackStart: () -> Unit,
     onFirstCrackEnd: () -> Unit,
     onSecondCrackStart: () -> Unit,
@@ -195,12 +201,36 @@ fun RoastWorkspaceScreen(
 ) {
     var actionsExpanded by rememberSaveable { mutableStateOf(false) }
     var customEventDialogVisible by rememberSaveable { mutableStateOf(false) }
+    var clockNowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val hasCharge = events.any { it.type.id == RoastEventTypes.CHARGE.id }
-    val hasDryEnd = events.any { it.type.id == RoastEventTypes.DRY_END.id }
     val hasFirstCrack = events.any { it.type.id == RoastEventTypes.FIRST_CRACK_START.id }
     val hasFirstCrackEnd = events.any { it.type.id == RoastEventTypes.FIRST_CRACK_END.id }
     val hasSecondCrack = events.any { it.type.id == RoastEventTypes.SECOND_CRACK_START.id }
     val hasDrop = events.any { it.type.id == RoastEventTypes.DROP.id }
+    val nextAction = when {
+        !hasCharge -> "投豆" to onCharge
+        !hasFirstCrack -> "一爆" to onFirstCrackStart
+        !hasDrop -> "出豆" to onDrop
+        else -> null
+    }
+    LaunchedEffect(session.status, session.startTimeMillis, session.endTimeMillis) {
+        if (session.status == RoastSessionStatus.RUNNING && session.startTimeMillis != null) {
+            while (true) {
+                clockNowMillis = System.currentTimeMillis()
+                delay(1_000L)
+            }
+        } else {
+            clockNowMillis = session.endTimeMillis ?: System.currentTimeMillis()
+        }
+    }
+    val liveDurationMillis = if (
+        session.status == RoastSessionStatus.RUNNING && session.startTimeMillis != null
+    ) {
+        maxOf(session.elapsedMillis, clockNowMillis - session.startTimeMillis)
+    } else {
+        session.elapsedMillis
+    }
+    val displaySession = session.copy(elapsedMillis = liveDurationMillis)
 
     Surface(modifier = Modifier.fillMaxSize(), color = ArtisanTheme.colors.background) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -214,26 +244,32 @@ fun RoastWorkspaceScreen(
             ) {
                 ArtisanAction("返回主選單", onBackToHome, emphasis = ArtisanActionEmphasis.SECONDARY)
 
-                ArtisanSection("烘焙狀態") {
-                    ArtisanStatus(
-                        label = session.status.roastLabel(),
-                        kind = if (session.status == RoastSessionStatus.RUNNING) {
-                            ArtisanStatusKind.CONNECTED
-                        } else {
-                            ArtisanStatusKind.WARNING
-                        },
-                        detail = session.beanName,
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    ArtisanSection("烘焙狀態", modifier = Modifier.weight(1f)) {
+                        ArtisanStatus(
+                            label = session.status.roastLabel(),
+                            kind = if (session.status == RoastSessionStatus.RUNNING) {
+                                ArtisanStatusKind.CONNECTED
+                            } else {
+                                ArtisanStatusKind.WARNING
+                            },
+                            detail = session.beanName,
+                        )
+                    }
+
+                    ArtisanSection("經過時間", modifier = Modifier.weight(1f)) {
+                        ArtisanMetric("經過時間", elapsedLabel(liveDurationMillis), modifier = Modifier.fillMaxWidth())
+                    }
                 }
 
-                ArtisanSection("經過時間") {
-                    ArtisanMetric("經過時間", elapsedLabel(session.elapsedMillis), modifier = Modifier.fillMaxWidth())
-                }
-
-                PrimaryChannelMetrics(session, chartChannels, rates)
+                PrimaryChannelMetrics(displaySession, chartChannels, rates)
 
                 RoastChart(
-                    snapshot = session,
+                    snapshot = displaySession,
                     channels = chartChannels,
                     modifier = Modifier.fillMaxWidth(),
                     title = "烘焙溫度曲線",
@@ -250,23 +286,13 @@ fun RoastWorkspaceScreen(
                     .padding(ArtisanTheme.tokens.spacing.screen),
                 actionsExpanded = actionsExpanded,
                 onToggle = { actionsExpanded = !actionsExpanded },
-                showCharge = !hasCharge,
-                showDryEnd = hasCharge && !hasDryEnd && !hasFirstCrack,
-                showFirstCrack = hasDryEnd && !hasFirstCrack,
                 showFirstCrackEnd = hasFirstCrack && !hasFirstCrackEnd && !hasDrop,
                 showSecondCrack = hasFirstCrackEnd && !hasSecondCrack && !hasDrop,
-                showDrop = hasFirstCrack && !hasDrop,
-                onCharge = {
-                    actionsExpanded = false
-                    onCharge()
-                },
-                onDryEnd = {
-                    actionsExpanded = false
-                    onDryEnd()
-                },
-                onFirstCrackStart = {
-                    actionsExpanded = false
-                    onFirstCrackStart()
+                nextAction = nextAction?.let { (label, onClick) ->
+                    label to {
+                        actionsExpanded = false
+                        onClick()
+                    }
                 },
                 onFirstCrackEnd = {
                     actionsExpanded = false
@@ -275,10 +301,6 @@ fun RoastWorkspaceScreen(
                 onSecondCrackStart = {
                     actionsExpanded = false
                     onSecondCrackStart()
-                },
-                onDrop = {
-                    actionsExpanded = false
-                    onDrop()
                 },
                 onCustomEvent = { customEventDialogVisible = true },
                 stopLabel = stopLabel,
@@ -324,18 +346,11 @@ private fun RoastQuickActions(
     modifier: Modifier,
     actionsExpanded: Boolean,
     onToggle: () -> Unit,
-    showCharge: Boolean,
-    showDryEnd: Boolean,
-    showFirstCrack: Boolean,
     showFirstCrackEnd: Boolean,
     showSecondCrack: Boolean,
-    showDrop: Boolean,
-    onCharge: () -> Unit,
-    onDryEnd: () -> Unit,
-    onFirstCrackStart: () -> Unit,
+    nextAction: Pair<String, () -> Unit>?,
     onFirstCrackEnd: () -> Unit,
     onSecondCrackStart: () -> Unit,
-    onDrop: () -> Unit,
     onCustomEvent: () -> Unit,
     stopLabel: String,
     stopEnabled: Boolean,
@@ -347,57 +362,62 @@ private fun RoastQuickActions(
         verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
     ) {
         if (actionsExpanded) {
-            if (showCharge) {
-                QuickActionButton("投豆", onCharge)
-            }
-            if (showDryEnd) {
-                QuickActionButton("脫水結束", onDryEnd)
-            }
-            if (showFirstCrack) {
-                QuickActionButton("一爆開始", onFirstCrackStart)
-            }
             if (showFirstCrackEnd) {
                 QuickActionButton("一爆結束", onFirstCrackEnd)
             }
             if (showSecondCrack) {
                 QuickActionButton("二爆開始", onSecondCrackStart)
             }
-            if (showDrop) {
-                QuickActionButton("出豆", onDrop)
-            }
             QuickActionButton("其他事件", onCustomEvent)
         }
 
         if (actionsExpanded && stopEnabled) {
-            ExtendedFloatingActionButton(
-                onClick = onStop,
-                text = { Text(stopLabel) },
-                icon = { Text("■") },
-                containerColor = ArtisanTheme.colors.accent,
-                contentColor = androidx.compose.ui.graphics.Color.White,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            QuickActionButton(stopLabel, onStop, emphasized = true)
         }
-        FloatingActionButton(
-            onClick = onToggle,
-            containerColor = ArtisanTheme.colors.surfaceRaised,
-            contentColor = ArtisanTheme.colors.textPrimary,
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
         ) {
-            Text(if (actionsExpanded) "×" else "⋮")
+            nextAction?.let { (label, onClick) ->
+                QuickActionButton(label, onClick, emphasized = true, symbol = "→")
+            }
+            FloatingActionButton(
+                onClick = onToggle,
+                containerColor = ArtisanTheme.colors.surfaceRaised,
+                contentColor = ArtisanTheme.colors.textPrimary,
+            ) {
+                Text(if (actionsExpanded) "×" else "⋮")
+            }
         }
     }
 }
 
 @Composable
-private fun QuickActionButton(label: String, onClick: () -> Unit) {
-    ExtendedFloatingActionButton(
-        onClick = onClick,
-        text = { Text(label) },
-        icon = { Text("＋") },
-        containerColor = ArtisanTheme.colors.surface,
-        contentColor = ArtisanTheme.colors.textPrimary,
-        modifier = Modifier.fillMaxWidth(),
-    )
+private fun QuickActionButton(
+    label: String,
+    onClick: () -> Unit,
+    emphasized: Boolean = false,
+    symbol: String? = null,
+) {
+    Surface(
+        modifier = Modifier
+            .widthIn(min = 112.dp)
+            .clickable(onClick = onClick),
+        color = if (emphasized) ArtisanTheme.colors.accent else ArtisanTheme.colors.surface,
+        contentColor = if (emphasized) Color.White else ArtisanTheme.colors.textPrimary,
+        shape = RoundedCornerShape(18.dp),
+        tonalElevation = 4.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(symbol ?: if (emphasized) "■" else "＋", fontSize = 16.sp)
+            Text(label, style = MaterialTheme.typography.labelLarge)
+        }
+    }
 }
 
 @Composable

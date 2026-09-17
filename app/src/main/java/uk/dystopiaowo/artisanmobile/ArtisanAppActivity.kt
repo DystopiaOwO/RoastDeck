@@ -302,7 +302,6 @@ class ArtisanAppActivity : ComponentActivity() {
                 onCustomEventNameChanged = { customEventName = it },
                 onBackToHome = { screen = ArtisanAppScreen.HOME },
                 onCharge = { addRoastEvent(RoastEventTypes.CHARGE) },
-                onDryEnd = { addRoastEvent(RoastEventTypes.DRY_END) },
                 onFirstCrackStart = { addRoastEvent(RoastEventTypes.FIRST_CRACK_START) },
                 onFirstCrackEnd = { addRoastEvent(RoastEventTypes.FIRST_CRACK_END) },
                 onSecondCrackStart = { addRoastEvent(RoastEventTypes.SECOND_CRACK_START) },
