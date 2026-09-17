@@ -350,8 +350,9 @@ RX frame, failed CRC, timeout, or exception response must remain distinguishable
 ## 7. Channel semantics and mapping
 
 The driver/profile boundary exposes stable `Channel 1`, `Channel 2`, and channel
-IDs from the profile. It must not permanently label Slave 1 as BT or ET, because
-the current OLOMO evidence does not prove that mapping.
+IDs from the profile. The built-in OLOMO profile has verified metadata mapping
+Slave 1 to ET and Slave 2 to BT; other profiles must not infer BT or ET from
+channel position.
 
 BT/ET is a user-facing semantic mapping/presentation concern. The intended flow
 is:
@@ -359,13 +360,13 @@ is:
 ```text
 Profile channel metadata
   -> raw/scaled channel readings
-  -> user mapping to semantic labels
+  -> verified OLOMO mapping or user mapping to semantic labels
   -> Roast Session / chart / event consumers
 ```
 
 The mapping must not alter the Modbus request parser, transport, or raw channel
 identity. A missing or unmapped semantic label is valid and should be displayed
-as `Channel 1` / `Channel 2` until the user or a verified device rule maps it.
+as `通道 1` / `通道 2` until the user or a verified device rule maps it.
 
 ## 8. UI information architecture
 

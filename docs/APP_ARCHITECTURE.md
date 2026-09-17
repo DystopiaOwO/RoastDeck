@@ -89,6 +89,8 @@ Process death 後：
 
 ## Channel semantics
 
-OLOMO 實體 BT/ET mapping 仍未由硬體證據確認。`ChannelSemanticStore` 只對明確名稱（例如 `bt` / `et`）做安全 inference；generic `channel-1` / `channel-2` 保持 OTHER，必須由使用者在 Device Monitor 選定。
+內建 OLOMO profile 依 `artisan_olomo_211012.aset` 的設定，將
+`channel-1`／Slave 1 對應 ET（爐溫），`channel-2`／Slave 2 對應 BT（豆溫）。
+其他 profile 的 generic channel 仍保持 OTHER，必須由使用者在 Device Monitor 選定。
 
 Session start 會 snapshot semantic mapping。RUNNING 途中修改 mapping 只影響未來 Session，不重寫目前 Session 的歷史語意。
