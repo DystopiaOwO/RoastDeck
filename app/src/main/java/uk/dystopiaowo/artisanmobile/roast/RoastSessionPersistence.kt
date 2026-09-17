@@ -126,6 +126,7 @@ object RoastSessionSerializer {
                 putNullable(fields, "$readingPrefix.value", reading.value?.toString())
                 putNullable(fields, "$readingPrefix.unit", reading.unit)
                 putNullable(fields, "$readingPrefix.error", reading.error)
+                putNullable(fields, "$readingPrefix.rawValue", reading.rawValue?.toString())
             }
         }
 
@@ -236,6 +237,7 @@ object RoastSessionSerializer {
                         value = fields.nullableDouble("$readingPrefix.value"),
                         unit = fields.nullableText("$readingPrefix.unit"),
                         error = fields.nullableText("$readingPrefix.error"),
+                        rawValue = fields.nullableInt("$readingPrefix.rawValue"),
                     )
                 },
             )
@@ -317,6 +319,11 @@ object RoastSessionSerializer {
         return text.toDoubleOrNull()
             ?.also { require(it.isFinite()) { "$key must be finite" } }
             ?: throw IllegalArgumentException("$key must be a double")
+    }
+
+    private fun Map<String, String>.nullableInt(key: String): Int? {
+        val text = nullableText(key) ?: return null
+        return text.toIntOrNull() ?: throw IllegalArgumentException("$key must be an int")
     }
 
     private fun Map<String, String>.requiredLong(key: String): Long = getValue(key).toLongOrNull()

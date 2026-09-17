@@ -59,7 +59,6 @@ fun ArtisanSurface(
 @Composable
 fun ArtisanSection(
     title: String,
-    supportingText: String? = null,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -71,14 +70,6 @@ fun ArtisanSection(
             color = colors.textPrimary,
             style = MaterialTheme.typography.titleLarge,
         )
-        supportingText?.let {
-            Spacer(modifier = Modifier.height(tokens.spacing.compact))
-            Text(
-                text = it,
-                color = colors.textSecondary,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
         Spacer(modifier = Modifier.height(tokens.spacing.section))
         content()
     }

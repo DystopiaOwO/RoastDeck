@@ -11,6 +11,7 @@
 
 - `channelId`：穩定的 channel 識別字串
 - `value`：已由 driver 正規化的數值，可為 `null`
+- `rawValue`：driver 收到的 raw register value，可為 `null`；不經過 scale，供 SQLite、debug detail 與 `.alog` extension 保留
 - `unit`：channel 的顯示單位
 - `error`：該 channel 的錯誤，可與其他 channel 的有效值同時存在
 

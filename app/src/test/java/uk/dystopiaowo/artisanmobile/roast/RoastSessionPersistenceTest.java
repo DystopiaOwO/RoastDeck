@@ -44,6 +44,7 @@ public class RoastSessionPersistenceTest {
         assertEquals("豆名：藝伎", restored.getSnapshot().getProfile().getProfileId());
         assertEquals("°C", restored.getChannelMetadata().get(0).getUnit());
         assertEquals("一爆開始備註", restored.getEvents().get(0).getNote());
+        assertEquals(Integer.valueOf(1985), restored.getSnapshot().getSamples().get(0).getReadings().get(0).getRawValue());
     }
 
     @Test
@@ -114,7 +115,7 @@ public class RoastSessionPersistenceTest {
                                 2_000L,
                                 1_000L,
                                 Arrays.asList(
-                                        new RoastChannelReading("et", 198.5, "°C", null),
+                                        new RoastChannelReading("et", 198.5, "°C", null, 1985),
                                         new RoastChannelReading("bt", null, "°C", "timeout")
                                 )
                         ),

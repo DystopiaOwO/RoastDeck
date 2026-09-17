@@ -39,8 +39,8 @@ not claimed as runtime-tested here.
 
 | File | Device / Android | Display | Theme / language | Visible components |
 | --- | --- | --- | --- | --- |
-| `monitor-light.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Light / 繁體中文 | Monitor header, ArtisanStatus, Channel 1/2 ArtisanMetric, connection actions, empty device state, Channel mapping |
-| `monitor-dark.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Dark / 繁體中文 | Monitor header, ArtisanStatus, Channel 1/2 ArtisanMetric, connection actions, empty device state, Channel mapping |
+| `monitor-light.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Light / 繁體中文 | Monitor header, ArtisanStatus, Channel 1/2 ArtisanMetric, connection actions, empty device state, 通道對應 |
+| `monitor-dark.png` | Samsung SM-S9280 / Android 16 | 1440x3120, 600 dpi | Dark / 繁體中文 | Monitor header, ArtisanStatus, Channel 1/2 ArtisanMetric, connection actions, empty device state, 通道對應 |
 
 ## ART-7 Device Profile management evidence
 
