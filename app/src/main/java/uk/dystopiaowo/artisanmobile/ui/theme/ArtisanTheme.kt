@@ -1,5 +1,8 @@
 package uk.dystopiaowo.artisanmobile.ui.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -8,7 +11,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 @Immutable
 data class ArtisanColors(
@@ -107,6 +114,16 @@ fun ArtisanTheme(
     }
     val colors = if (useDarkColors) DarkArtisanColors else LightArtisanColors
     val tokens = ArtisanDesignTokens()
+    val view = LocalView.current
+    SideEffect {
+        val activity = view.context.findActivity() ?: return@SideEffect
+        val window = activity.window
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !useDarkColors
+        controller.isAppearanceLightNavigationBars = !useDarkColors
+        window.statusBarColor = colors.background.toArgb()
+        window.navigationBarColor = colors.background.toArgb()
+    }
     MaterialTheme(
         colorScheme = if (useDarkColors) DarkMaterialColors else LightMaterialColors,
         content = {
@@ -117,4 +134,10 @@ fun ArtisanTheme(
             )
         },
     )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

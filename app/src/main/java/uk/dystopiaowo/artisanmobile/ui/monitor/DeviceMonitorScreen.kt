@@ -1,13 +1,17 @@
 package uk.dystopiaowo.artisanmobile.ui.monitor
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import uk.dystopiaowo.artisanmobile.domain.BluetoothDeviceInfo
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole
@@ -71,6 +76,7 @@ fun DeviceMonitorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(ArtisanTheme.tokens.spacing.screen),
             verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
         ) {
@@ -98,36 +104,47 @@ fun DeviceMonitorScreen(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
-            ) {
-                state.channels.take(2).forEach { channel ->
-                    ArtisanMetric(
-                        label = channel.label,
-                        value = channel.value,
-                        unit = channel.unit,
-                        detail = "原始值：${channel.rawValue}",
-                        modifier = Modifier.weight(1f),
-                    )
+            ArtisanSection("裝置") {
+                if (state.permissionMessage.isNotBlank()) {
+                    ArtisanStatus(state.permissionMessage, ArtisanStatusKind.WARNING)
+                    Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                 }
-            }
-            state.channels.drop(2).forEach { channel ->
-                ArtisanMetric(
-                    label = channel.label,
-                    value = channel.value,
-                    unit = channel.unit,
-                        detail = "原始值：${channel.rawValue}",
+                if (state.canRequestBluetoothPermission) {
+                    ArtisanAction(
+                        "授予 Bluetooth 權限",
+                        onRequestBluetoothPermission,
+                        modifier = Modifier.fillMaxWidth(),
+                        emphasis = ArtisanActionEmphasis.SECONDARY,
+                    )
+                    Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
+                }
+                if (state.pairedDevices.isEmpty()) {
+                    ArtisanStatus("目前沒有可用的已配對設備", ArtisanStatusKind.INFO)
+                } else {
+                    state.pairedDevices.forEach { device ->
+                        ArtisanDeviceRow(
+                            name = device.name,
+                            address = device.address,
+                            status = if (device.address == state.selectedDeviceAddress) "目前選取" else "可選擇",
+                            onConnect = { onConnect(device) },
+                            onDisconnect = { onDisconnect(device) },
+                            onReconnect = { onReconnect(device) },
+                            connectLabel = "連線",
+                            disconnectLabel = "中斷",
+                            reconnectLabel = "重新連線",
+                        )
+                        Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
+                    }
+                }
+                ArtisanAction(
+                    "重新整理裝置",
+                    onRefreshDevices,
                     modifier = Modifier.fillMaxWidth(),
+                    emphasis = ArtisanActionEmphasis.SECONDARY,
                 )
             }
-            state.channels.filter { it.error != null }.forEach { channel ->
-                ArtisanStatus("${channel.label} 讀取錯誤", ArtisanStatusKind.ERROR, channel.error)
-            }
 
-            ArtisanSection(
-                title = "連線操作",
-            ) {
+            ArtisanSection("連線操作") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
@@ -159,48 +176,31 @@ fun DeviceMonitorScreen(
                 ArtisanStatus(state.notice, ArtisanStatusKind.INFO)
             }
 
-            ArtisanSection("裝置") {
-                if (state.pairedDevices.isEmpty()) {
-                    ArtisanStatus("目前沒有可用的已配對設備", ArtisanStatusKind.INFO)
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val spacing = ArtisanTheme.tokens.spacing.section
+                val minimumCardWidth = 140.dp * LocalDensity.current.fontScale + spacing * 2
+                if (maxWidth >= minimumCardWidth * 2 + spacing) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(spacing),
+                    ) {
+                        state.channels.take(2).forEach { channel ->
+                            DeviceMetricCard(channel, Modifier.weight(1f))
+                        }
+                    }
                 } else {
-                    state.pairedDevices.forEach { device ->
-                        ArtisanDeviceRow(
-                            name = device.name,
-                            address = device.address,
-                            status = if (device.address == state.selectedDeviceAddress) "目前選取" else "可選擇",
-                            onConnect = { onConnect(device) },
-                            onDisconnect = { onDisconnect(device) },
-                            onReconnect = { onReconnect(device) },
-                            connectLabel = "連線",
-                            disconnectLabel = "中斷",
-                            reconnectLabel = "重新連線",
-                        )
-                        Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
+                    Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+                        state.channels.take(2).forEach { channel ->
+                            DeviceMetricCard(channel, Modifier.fillMaxWidth())
+                        }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
-                ) {
-                    if (state.canRequestBluetoothPermission) {
-                        ArtisanAction(
-                            "授予 Bluetooth 權限",
-                            onRequestBluetoothPermission,
-                            modifier = Modifier.weight(1f),
-                            emphasis = ArtisanActionEmphasis.SECONDARY,
-                        )
-                    }
-                    ArtisanAction(
-                        "重新整理裝置",
-                        onRefreshDevices,
-                        modifier = Modifier.weight(1f),
-                        emphasis = ArtisanActionEmphasis.SECONDARY,
-                    )
-                }
-                if (state.permissionMessage.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                    ArtisanStatus(state.permissionMessage, ArtisanStatusKind.WARNING)
-                }
+            }
+            state.channels.drop(2).forEach { channel ->
+                DeviceMetricCard(channel, Modifier.fillMaxWidth())
+            }
+            state.channels.filter { it.error != null }.forEach { channel ->
+                ArtisanStatus("${channel.label} 讀取錯誤", ArtisanStatusKind.ERROR, channel.error)
             }
 
             ArtisanSection(
@@ -259,4 +259,15 @@ private fun RoastChannelSemanticRole.displayName(): String = when (this) {
     RoastChannelSemanticRole.ET -> "爐溫（ET）"
     RoastChannelSemanticRole.BT -> "豆溫（BT）"
     RoastChannelSemanticRole.OTHER -> "其他"
+}
+
+@Composable
+private fun DeviceMetricCard(channel: MonitorChannelUiState, modifier: Modifier = Modifier) {
+    ArtisanMetric(
+        label = channel.label,
+        value = channel.value,
+        unit = channel.unit,
+        detail = "原始值：${channel.rawValue}",
+        modifier = modifier,
+    )
 }

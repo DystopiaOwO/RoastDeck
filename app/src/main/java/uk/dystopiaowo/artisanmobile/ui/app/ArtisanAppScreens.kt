@@ -2,6 +2,7 @@ package uk.dystopiaowo.artisanmobile.ui.app
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,7 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -31,8 +36,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import java.text.DateFormat
@@ -101,13 +108,19 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                 ArtisanStatus(it, ArtisanStatusKind.WARNING)
             }
-            Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
-            ArtisanAction(
-                label = if (session.status == RoastSessionStatus.RUNNING) "繼續烘焙" else "開始烘焙",
-                onClick = onRoast,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
+
+        ArtisanSurface(modifier = Modifier.fillMaxWidth()) {
+            Text("目前設備", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.labelLarge)
+            Text(deviceName ?: "尚未選擇", color = ArtisanTheme.colors.textPrimary, style = MaterialTheme.typography.titleMedium)
+            Text("設定檔：$activeProfileName", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+        }
+
+        ArtisanAction(
+            label = if (session.status == RoastSessionStatus.RUNNING) "繼續烘焙" else "開始烘焙",
+            onClick = onRoast,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         ArtisanSection("功能") {
             ArtisanAction(
@@ -131,12 +144,6 @@ fun HomeScreen(
                 emphasis = ArtisanActionEmphasis.SECONDARY,
             )
         }
-
-        ArtisanSurface {
-            Text("目前設備", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.labelLarge)
-            Text(deviceName ?: "尚未選擇", color = ArtisanTheme.colors.textPrimary, style = MaterialTheme.typography.titleMedium)
-            Text("設定檔：$activeProfileName", color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
-        }
     }
 }
 
@@ -146,6 +153,7 @@ fun RoastPrepScreen(
     monitor: MonitorUiState,
     onBeanNameChanged: (String) -> Unit,
     onBack: () -> Unit,
+    onDeviceMonitor: () -> Unit,
     onStart: () -> Unit,
 ) {
     AppPage {
@@ -172,6 +180,13 @@ fun RoastPrepScreen(
             monitor.selectedDeviceAddress?.let {
                 Text(it, color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
             }
+            Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
+            ArtisanAction(
+                label = "前往設備監控",
+                onClick = onDeviceMonitor,
+                modifier = Modifier.fillMaxWidth(),
+                emphasis = ArtisanActionEmphasis.SECONDARY,
+            )
         }
         ArtisanAction(
             label = "開始烘焙",
@@ -235,7 +250,11 @@ fun RoastWorkspaceScreen(
     val displaySession = session.copy(elapsedMillis = liveDurationMillis)
 
     Surface(modifier = Modifier.fillMaxSize(), color = ArtisanTheme.colors.background) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -246,25 +265,25 @@ fun RoastWorkspaceScreen(
             ) {
                 ArtisanAction("返回主選單", onBackToHome, emphasis = ArtisanActionEmphasis.SECONDARY)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    ArtisanSection("烘焙狀態", modifier = Modifier.weight(1f)) {
-                        ArtisanStatus(
-                            label = session.status.roastLabel(),
-                            kind = if (session.status == RoastSessionStatus.RUNNING) {
-                                ArtisanStatusKind.CONNECTED
-                            } else {
-                                ArtisanStatusKind.WARNING
-                            },
-                            detail = session.beanName,
-                        )
-                    }
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val spacing = ArtisanTheme.tokens.spacing.section
+                    val minimumColumnWidth = 170.dp * LocalDensity.current.fontScale
+                    val canFitSideBySide = maxWidth >= minimumColumnWidth * 2 + spacing
 
-                    ArtisanSection("經過時間", modifier = Modifier.weight(1f)) {
-                        ArtisanMetric("經過時間", elapsedLabel(liveDurationMillis), modifier = Modifier.fillMaxWidth())
+                    if (canFitSideBySide) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(spacing),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            RoastWorkspaceStatus(session, Modifier.weight(1f))
+                            RoastTimeMetric(liveDurationMillis, Modifier.weight(1f))
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+                            RoastWorkspaceStatus(session, Modifier.fillMaxWidth())
+                            RoastTimeMetric(liveDurationMillis, Modifier.fillMaxWidth())
+                        }
                     }
                 }
 
@@ -386,7 +405,7 @@ private fun RoastQuickActions(
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ArtisanTheme.colors.accent,
-                        contentColor = Color.White,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                 ) { Text(label) }
             } ?: Spacer(modifier = Modifier.weight(1f))
@@ -464,7 +483,6 @@ fun RoastCompleteScreen(
             title = "完成曲線",
         )
         ArtisanSection("烘焙事件") { EventList(session.events) }
-        SessionDetailSection(session)
 
         if (session.snapshot.status == RoastSessionStatus.STOPPED) {
             ArtisanSection(
@@ -491,6 +509,7 @@ fun RoastCompleteScreen(
                 }
             }
         }
+        SessionDetailSection(session)
     }
 }
 
@@ -527,28 +546,25 @@ fun HistoryListScreen(
                 errorMessage != null -> ArtisanStatus(errorMessage, ArtisanStatusKind.ERROR)
                 sessions.isEmpty() -> ArtisanStatus("目前沒有完成的烘焙紀錄", ArtisanStatusKind.INFO)
                 else -> sessions.forEach { session ->
-                    ArtisanSurface(modifier = Modifier.fillMaxWidth()) {
+                    ArtisanSurface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) { onOpen(session.sessionId) },
+                    ) {
                         Text(
-                            formatDateTime(requireNotNull(session.snapshot.startTimeMillis)),
+                            session.beanName,
                             color = ArtisanTheme.colors.textPrimary,
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            "${session.beanName} · ${elapsedLabel(session.snapshot.elapsedMillis)}",
-                            color = ArtisanTheme.colors.textPrimary,
+                            "${formatDateTime(requireNotNull(session.snapshot.startTimeMillis))} · ${elapsedLabel(session.snapshot.elapsedMillis)}",
+                            color = ArtisanTheme.colors.textSecondary,
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         Text(
                             "設定檔：${requireNotNull(session.snapshot.profile).profileId}",
                             color = ArtisanTheme.colors.textSecondary,
                             style = MaterialTheme.typography.bodySmall,
-                        )
-                        Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                        ArtisanAction(
-                            "查看詳細資料",
-                            { onOpen(session.sessionId) },
-                            modifier = Modifier.fillMaxWidth(),
-                            emphasis = ArtisanActionEmphasis.SECONDARY,
                         )
                     }
                     Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
@@ -588,7 +604,6 @@ fun HistoryDetailScreen(
         PrimaryChannelMetrics(session.snapshot, chartChannels, rates)
         OtherChannelAndErrorDetails(session.snapshot, chartChannels)
         ArtisanSection("烘焙事件") { EventList(session.events) }
-        SessionDetailSection(session)
         ArtisanSection(
             ".alog 匯出與分享",
         ) {
@@ -612,7 +627,46 @@ fun HistoryDetailScreen(
                 ArtisanStatus(it, ArtisanStatusKind.INFO)
             }
         }
+        SessionDetailSection(session)
     }
+}
+
+@Composable
+private fun RoastWorkspaceStatus(session: RoastSessionSnapshot, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(
+            text = "烘焙狀態",
+            color = ArtisanTheme.colors.textPrimary,
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
+        ArtisanStatus(
+            label = session.status.roastLabel(),
+            kind = if (session.status == RoastSessionStatus.RUNNING) {
+                ArtisanStatusKind.CONNECTED
+            } else {
+                ArtisanStatusKind.WARNING
+            },
+        )
+        session.beanName?.let { beanName ->
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = beanName,
+                color = ArtisanTheme.colors.textSecondary,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(start = 18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoastTimeMetric(elapsedMillis: Long, modifier: Modifier = Modifier) {
+    ArtisanMetric(
+        label = "經過時間",
+        value = elapsedLabel(elapsedMillis),
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -626,25 +680,75 @@ private fun PrimaryChannelMetrics(
         if (chartChannels.isEmpty()) {
             ArtisanStatus("尚未設定溫度通道", ArtisanStatusKind.WARNING)
         } else {
+            val metrics = chartChannels.take(2).map { channel ->
+                val reading = latest?.readings?.firstOrNull { it.channelId == channel.channelId }
+                val rate = rates.firstOrNull { it.channelId == channel.channelId }
+                MetricCardData(
+                    label = channel.label,
+                    value = reading?.value?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
+                    unit = reading?.unit ?: channel.unit,
+                    detail = reading?.error,
+                    trend = rate?.let(::rateOfRiseLabel),
+                    trendColor = when (rate?.latest?.status) {
+                        RoastRateOfRiseStatus.WARM_UP -> ArtisanTheme.colors.warning
+                        else -> ArtisanTheme.colors.textSecondary
+                    },
+                )
+            }
+            AdaptiveMetricCards(metrics)
+        }
+    }
+}
+
+private data class MetricCardData(
+    val label: String,
+    val value: String,
+    val unit: String?,
+    val detail: String?,
+    val trend: String?,
+    val trendColor: Color,
+)
+
+@Composable
+private fun AdaptiveMetricCards(metrics: List<MetricCardData>) {
+    val tokens = ArtisanTheme.tokens
+    val fontScale = LocalDensity.current.fontScale
+    val minimumMetricCardWidth = 140.dp * fontScale + tokens.spacing.section * 2
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val canFitInTwoColumns = maxWidth >=
+            minimumMetricCardWidth * 2 + tokens.spacing.section
+
+        if (canFitInTwoColumns) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
+                horizontalArrangement = Arrangement.spacedBy(tokens.spacing.section),
             ) {
-                chartChannels.take(2).forEach { channel ->
-                    val reading = latest?.readings?.firstOrNull { it.channelId == channel.channelId }
-                    ArtisanMetric(
-                        label = channel.label,
-                        value = reading?.value?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
-                        unit = reading?.unit ?: channel.unit,
-                        detail = reading?.error,
-                        trend = rates.firstOrNull { it.channelId == channel.channelId }
-                            ?.let(::rateOfRiseLabel),
-                        modifier = Modifier.weight(1f),
-                    )
+                metrics.forEach { metric ->
+                    PrimaryMetricCard(metric, Modifier.weight(1f))
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(tokens.spacing.section)) {
+                metrics.forEach { metric ->
+                    PrimaryMetricCard(metric, Modifier.fillMaxWidth())
                 }
             }
         }
     }
+}
+
+@Composable
+private fun PrimaryMetricCard(metric: MetricCardData, modifier: Modifier = Modifier) {
+    ArtisanMetric(
+        label = metric.label,
+        value = metric.value,
+        unit = metric.unit,
+        detail = metric.detail,
+        trend = metric.trend,
+        trendColor = metric.trendColor,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -709,24 +813,33 @@ private fun EventList(events: List<RoastEvent>) {
 
 @Composable
 private fun SessionDetailSection(session: RoastPersistedSession) {
+    var detailsExpanded by rememberSaveable { mutableStateOf(false) }
     ArtisanSection("詳細資料") {
-        ArtisanDebugValue("紀錄 ID", session.sessionId)
-        ArtisanDebugValue("豆子", session.beanName)
-        ArtisanDebugValue("設備", session.device.name ?: "—")
-        ArtisanDebugValue("位址", session.device.address ?: "—")
-        ArtisanDebugValue("設定檔", requireNotNull(session.snapshot.profile).profileId)
-        ArtisanDebugValue("版本", requireNotNull(session.snapshot.profile).profileVersion)
-        ArtisanDebugValue("設定檔 JSON", session.profileSnapshotJson)
-        session.channels.sortedBy { it.ordinal }.forEach { channel ->
-            ArtisanDebugValue(
-                channel.channelId,
-                "${channel.semanticRole} · ${channel.unit ?: "—"}${if (channel.primary) " · 主要" else ""}",
-            )
-        }
-        ArtisanDebugValue("資料筆數", session.snapshot.samples.size.toString())
-        ArtisanDebugValue("事件數", session.events.size.toString())
-        session.snapshot.latestSample?.readings?.forEach { reading ->
-            ArtisanDebugValue("原始值 ${reading.channelId}", reading.rawValue?.toString() ?: "—")
+        ArtisanAction(
+            label = if (detailsExpanded) "收合技術詳細資料" else "顯示技術詳細資料",
+            onClick = { detailsExpanded = !detailsExpanded },
+            modifier = Modifier.fillMaxWidth(),
+            emphasis = ArtisanActionEmphasis.SECONDARY,
+        )
+        if (detailsExpanded) {
+            ArtisanDebugValue("紀錄 ID", session.sessionId)
+            ArtisanDebugValue("豆子", session.beanName)
+            ArtisanDebugValue("設備", session.device.name ?: "—")
+            ArtisanDebugValue("位址", session.device.address ?: "—")
+            ArtisanDebugValue("設定檔", requireNotNull(session.snapshot.profile).profileId)
+            ArtisanDebugValue("版本", requireNotNull(session.snapshot.profile).profileVersion)
+            ArtisanDebugValue("設定檔 JSON", session.profileSnapshotJson)
+            session.channels.sortedBy { it.ordinal }.forEach { channel ->
+                ArtisanDebugValue(
+                    channel.channelId,
+                    "${channel.semanticRole} · ${channel.unit ?: "—"}${if (channel.primary) " · 主要" else ""}",
+                )
+            }
+            ArtisanDebugValue("資料筆數", session.snapshot.samples.size.toString())
+            ArtisanDebugValue("事件數", session.events.size.toString())
+            session.snapshot.latestSample?.readings?.forEach { reading ->
+                ArtisanDebugValue("原始值 ${reading.channelId}", reading.rawValue?.toString() ?: "—")
+            }
         }
     }
 }
@@ -738,6 +851,7 @@ private fun AppPage(content: @Composable () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(ArtisanTheme.tokens.spacing.screen),
             verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
         ) {

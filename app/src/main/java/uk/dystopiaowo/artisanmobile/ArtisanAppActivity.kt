@@ -290,6 +290,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 monitor = monitorState,
                 onBeanNameChanged = { prepBeanName = it },
                 onBack = { screen = ArtisanAppScreen.HOME },
+                onDeviceMonitor = { screen = ArtisanAppScreen.DEVICE_MONITOR },
                 onStart = ::beginRoast,
             )
 

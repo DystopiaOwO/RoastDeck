@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanStatus
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanStatusKind
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanSurface
@@ -58,7 +59,11 @@ fun RoastChart(
             )
         } else if (!model.hasValues) {
             ArtisanStatus(
-                label = "等待溫度資料",
+                label = if (snapshot.status == RoastSessionStatus.STOPPED) {
+                    "此筆烘焙沒有溫度資料"
+                } else {
+                    "等待溫度資料"
+                },
                 kind = ArtisanStatusKind.INFO,
             )
         } else {

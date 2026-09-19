@@ -25,8 +25,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +81,7 @@ fun ArtisanMetric(
     value: String,
     unit: String? = null,
     trend: String? = null,
+    trendColor: Color? = null,
     detail: String? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -124,7 +125,11 @@ fun ArtisanMetric(
         }
         trend?.let {
             Spacer(modifier = Modifier.height(tokens.spacing.compact))
-            Text(text = it, color = colors.success, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = it,
+                color = trendColor ?: colors.textSecondary,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 }
@@ -192,7 +197,7 @@ fun ArtisanAction(
             shape = shape,
             colors = ButtonDefaults.buttonColors(
                 containerColor = ArtisanTheme.colors.accent,
-                contentColor = Color.White,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
             ),
         ) { Text(label) }
 
