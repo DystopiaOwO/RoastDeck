@@ -4,14 +4,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -66,6 +71,7 @@ fun ProfileScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(ArtisanTheme.tokens.spacing.screen),
             verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
         ) {
@@ -75,19 +81,23 @@ fun ProfileScreen(
                 emphasis = ArtisanActionEmphasis.SECONDARY,
             )
 
-            ArtisanSection(
-                title = "裝置設定檔管理",
-            ) {
+            ArtisanSection(title = "設備設定檔") {
+                Text(
+                    "目前啟用",
+                    color = ArtisanTheme.colors.textSecondary,
+                    style = MaterialTheme.typography.labelLarge,
+                )
                 ArtisanStatus(
                     label = "目前啟用的設定檔：${state.activeProfileName}",
                     kind = ArtisanStatusKind.CONNECTED,
                     detail = state.activeProfileId,
                 )
-            }
-
-            ArtisanSection(
-                title = "設定檔清單",
-            ) {
+                Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
+                Text(
+                    "可用設定檔",
+                    color = ArtisanTheme.colors.textSecondary,
+                    style = MaterialTheme.typography.labelLarge,
+                )
                 state.profiles.forEachIndexed { index, profile ->
                     ArtisanProfileRow(
                         displayName = profile.displayName,
@@ -105,6 +115,17 @@ fun ProfileScreen(
                         Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
                     }
                 }
+                Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
+                Text(
+                    "匯入設定檔",
+                    color = ArtisanTheme.colors.textSecondary,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                ArtisanAction(
+                    label = if (state.importing) "驗證與匯入中…" else "從本機檔案匯入",
+                    onClick = onImportProfile,
+                    enabled = !state.importing,
+                )
             }
 
             ArtisanSection(
@@ -116,16 +137,6 @@ fun ProfileScreen(
                     label = { androidx.compose.material3.Text("脫水結束溫度（°C，可選）") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            ArtisanSection(
-                title = "匯入本機設定檔",
-            ) {
-                ArtisanAction(
-                    label = if (state.importing) "驗證與匯入中…" else "從本機檔案匯入",
-                    onClick = onImportProfile,
-                    enabled = !state.importing,
                 )
             }
 
@@ -151,7 +162,7 @@ fun ProfileScreen(
             }
 
             ArtisanSection(
-                title = "主題",
+                title = "外觀",
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
