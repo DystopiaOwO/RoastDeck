@@ -240,10 +240,11 @@ fun RoastWorkspaceScreen(
             clockNowMillis = session.endTimeMillis ?: System.currentTimeMillis()
         }
     }
+    val startTimeMillis = session.startTimeMillis
     val liveDurationMillis = if (
-        session.status == RoastSessionStatus.RUNNING && session.startTimeMillis != null
+        session.status == RoastSessionStatus.RUNNING && startTimeMillis != null
     ) {
-        maxOf(session.elapsedMillis, clockNowMillis - session.startTimeMillis)
+        maxOf(session.elapsedMillis, clockNowMillis - startTimeMillis)
     } else {
         session.elapsedMillis
     }

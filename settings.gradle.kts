@@ -17,4 +17,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "artisan-mobile"
-include(":app")
+include(":app", ":artisan-core", ":artisan-android")

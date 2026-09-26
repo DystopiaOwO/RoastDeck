@@ -144,7 +144,7 @@ object ArtisanAlogExporter {
 
     private fun temperature(sample: RoastSessionSample, channelId: String): Double {
         val reading = sample.readings.firstOrNull { it.channelId == channelId }
-        return if (reading == null || reading.error != null || reading.value == null) -1.0 else reading.value
+        return reading?.takeIf { it.error == null }?.value ?: -1.0
     }
 
     /** Artisan 3.2.1 timeindex: CHARGE, DRYe, FCs, FCe, SCs, SCe, DROP, COOL. */

@@ -53,7 +53,7 @@ public class DeviceProfileLoaderTest {
                     .getBytes(StandardCharsets.UTF_8));
 
             FakeStore store = new FakeStore("sample");
-            DeviceProfileRegistry registry = new DeviceProfileRegistry();
+            DeviceProfileRegistry registry = new DeviceProfileRegistry(factoryProfile());
             ActiveProfileManager manager = new ActiveProfileManager(registry, store);
             ProfileHydrationResult result = new DeviceProfileHydrator(registry, manager)
                     .hydrateDirectory(directory);
@@ -69,20 +69,20 @@ public class DeviceProfileLoaderTest {
     }
 
     @Test
-    public void invalidPersistedProfileFallsBackToOlomoDuringHydration() throws IOException {
+    public void invalidPersistedProfileFallsBackToHostDefaultDuringHydration() throws IOException {
         File directory = Files.createTempDirectory("artisan-profiles").toFile();
         try {
             Files.write(new File(directory, "sample.json").toPath(), profileJson("sample", "SAMPLE_")
                     .getBytes(StandardCharsets.UTF_8));
             FakeStore store = new FakeStore("missing-profile");
-            DeviceProfileRegistry registry = new DeviceProfileRegistry();
+            DeviceProfileRegistry registry = new DeviceProfileRegistry(factoryProfile());
             ActiveProfileManager manager = new ActiveProfileManager(registry, store);
 
             ProfileHydrationResult result = new DeviceProfileHydrator(registry, manager)
                     .hydrateDirectory(directory);
 
-            assertEquals(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, result.getActiveProfile().getId());
-            assertEquals(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, store.value);
+            assertEquals("factory", result.getActiveProfile().getId());
+            assertEquals("factory", store.value);
             assertEquals(0, result.getFailures().size());
             assertEquals("missing-profile", result.getFallbackFromProfileId());
         } finally {
@@ -91,20 +91,20 @@ public class DeviceProfileLoaderTest {
     }
 
     @Test
-    public void invalidPersistedProfileFileFallsBackToOlomoAndReportsRequestedId() throws IOException {
+    public void invalidPersistedProfileFileFallsBackToHostDefaultAndReportsRequestedId() throws IOException {
         File directory = Files.createTempDirectory("artisan-profiles").toFile();
         try {
             Files.write(new File(directory, "sample.json").toPath(), "{\"schemaVersion\":1}"
                     .getBytes(StandardCharsets.UTF_8));
             FakeStore store = new FakeStore("sample");
-            DeviceProfileRegistry registry = new DeviceProfileRegistry();
+            DeviceProfileRegistry registry = new DeviceProfileRegistry(factoryProfile());
             ActiveProfileManager manager = new ActiveProfileManager(registry, store);
 
             ProfileHydrationResult result = new DeviceProfileHydrator(registry, manager)
                     .hydrateDirectory(directory);
 
-            assertEquals(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, result.getActiveProfile().getId());
-            assertEquals(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, store.value);
+            assertEquals("factory", result.getActiveProfile().getId());
+            assertEquals("factory", store.value);
             assertEquals("sample", result.getFallbackFromProfileId());
             assertEquals(1, result.getFailures().size());
             assertEquals("sample.json", result.getFailures().get(0).getSource());
@@ -116,7 +116,7 @@ public class DeviceProfileLoaderTest {
     @Test
     public void loadAndActivateImmediatelyPersistsNewProfile() {
         FakeStore store = new FakeStore(null);
-        DeviceProfileRegistry registry = new DeviceProfileRegistry();
+        DeviceProfileRegistry registry = new DeviceProfileRegistry(factoryProfile());
         ActiveProfileManager manager = new ActiveProfileManager(registry, store);
         DeviceProfileHydrator hydrator = new DeviceProfileHydrator(registry, manager);
 
@@ -125,6 +125,15 @@ public class DeviceProfileLoaderTest {
         assertEquals("sample", active.getId());
         assertEquals("sample", manager.activeProfile().getId());
         assertEquals("sample", store.value);
+    }
+
+    private static DeviceProfile factoryProfile() {
+        return new DeviceProfile(
+                "factory",
+                "Host factory profile",
+                new TransportProfile(TransportKind.BLUETOOTH_CLASSIC_SPP, SPP_UUID),
+                new DiscoveryProfile(null)
+        );
     }
 
     private static String profileJson(String id, String namePrefix) {

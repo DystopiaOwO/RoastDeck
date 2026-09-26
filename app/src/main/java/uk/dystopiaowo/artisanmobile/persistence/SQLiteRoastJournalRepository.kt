@@ -241,7 +241,8 @@ class SQLiteRoastJournalRepository(context: Context) : RoastJournalRepository {
             putNullable("tx_hex", debug?.txHex)
             putNullable("rx_hex", debug?.rxHex)
             putNullable("response_time_ms", debug?.responseTimeMs)
-            if (debug?.crcValid == null) putNull("crc_valid") else put("crc_valid", if (debug.crcValid) 1 else 0)
+            val crcValid = debug?.crcValid
+            if (crcValid == null) putNull("crc_valid") else put("crc_valid", if (crcValid) 1 else 0)
             putNullable("debug_error", debug?.error)
         })
         sample.readings.forEach { reading ->
