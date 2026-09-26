@@ -28,8 +28,8 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x ./gradlew
 
-      - name: Unit tests, assemble, lint
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+      - name: Test and lint reusable modules, test and build app
+        run: ./gradlew :artisan-core:test :artisan-android:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:lintDebug :artisan-android:lintDebug
 
       - name: Diff check
         run: git diff --check origin/main...HEAD
