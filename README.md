@@ -25,6 +25,9 @@ App 維護一個目前啟用的 `activeProfile`：
 
 搜尋裝置時，不是永遠搜尋 `OLOMO_*`；而是由目前 `activeProfile` 決定 Transport、discovery 與 matcher。
 
+## 可重用 modules
+
+烘焙 domain 與 Android 裝置能力已拆成兩個可版本化的 Gradle modules：`artisan-core` 是純 Kotlin/JVM 的 session、sample、RoR、event 與 persistence API；`artisan-android` 提供通用 Device Profile、Bluetooth SPP、Modbus 與 Android transport adapters。Artisan App 是這些 modules 的消費者；OLOMO factory profile 與 Compose UI 留在 App。模組 ownership、public API、依賴 pin 與升級規則見 [`docs/MODULES_AND_VERSIONING.md`](docs/MODULES_AND_VERSIONING.md)。
 ## 目標架構
 
 ```text
@@ -197,6 +200,7 @@ Roast Session Core 不得直接依賴 OLOMO、Bluetooth、Modbus 或 register。
 - [`docs/ROAST_PERSISTENCE.md`](docs/ROAST_PERSISTENCE.md) — ART-13 本機 Session 持久化、RoR 單一來源與 schema migration
 - [`docs/devices/OLOMO.md`](docs/devices/OLOMO.md) — OLOMO Device Profile 規格
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — GitHub + Linear 開發流程
+- [`docs/MODULES_AND_VERSIONING.md`](docs/MODULES_AND_VERSIONING.md) — reusable modules、public API、固定版本與升級規則
 - [`AGENTS.md`](AGENTS.md) — Codex / coding agent 執行規則
 
 ## 目前狀態

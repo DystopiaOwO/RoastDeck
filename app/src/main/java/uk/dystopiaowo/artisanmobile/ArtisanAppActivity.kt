@@ -38,6 +38,7 @@ import uk.dystopiaowo.artisanmobile.profile.DeviceProfileImportException
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileJsonCodec
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileRevision
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileSnapshotJson
+import uk.dystopiaowo.artisanmobile.profile.BuiltInDeviceProfiles
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfileRegistry
 import uk.dystopiaowo.artisanmobile.profile.ImportedDeviceProfile
 import uk.dystopiaowo.artisanmobile.profile.LocalDeviceProfileImporter
@@ -212,7 +213,7 @@ class ArtisanAppActivity : ComponentActivity() {
             savedInstanceState?.getString(KEY_SELECTED_DEVICE_ADDRESS),
         )
         permissionController = BluetoothPermissionController(this)
-        profileRegistry = DeviceProfileRegistry()
+        profileRegistry = DeviceProfileRegistry(BuiltInDeviceProfiles.OLOMO)
         activeProfileManager = ActiveProfileManager(
             profileRegistry,
             SharedPreferencesActiveProfileIdStore(this),
