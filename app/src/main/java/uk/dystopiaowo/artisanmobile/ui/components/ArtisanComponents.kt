@@ -68,7 +68,7 @@ fun ArtisanSection(
         Text(
             text = title,
             color = colors.textPrimary,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
         )
         Spacer(modifier = Modifier.height(tokens.spacing.section))
         content()
@@ -167,9 +167,11 @@ fun ArtisanStatus(
                 .size(10.dp)
                 .background(statusColor, CircleShape),
         )
-        Text(text = label, color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
-        detail?.let {
-            Text(text = it, color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+        Column(modifier = Modifier.weight(1f, fill = false)) {
+            Text(text = label, color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge)
+            detail?.let {
+                Text(text = it, color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+            }
         }
     }
 }

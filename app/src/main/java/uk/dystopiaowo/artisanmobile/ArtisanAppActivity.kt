@@ -46,6 +46,7 @@ import uk.dystopiaowo.artisanmobile.profile.ProfileLoadFailure
 import uk.dystopiaowo.artisanmobile.profile.SharedPreferencesActiveProfileIdStore
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelReading
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole
+import uk.dystopiaowo.artisanmobile.roast.ChargeTemperatureDropDetector
 import uk.dystopiaowo.artisanmobile.roast.RoastDeviceSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastEvent
 import uk.dystopiaowo.artisanmobile.roast.RoastEventStore
@@ -64,6 +65,7 @@ import uk.dystopiaowo.artisanmobile.roast.RoastSession
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionChannelSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionObserver
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionSample
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 import uk.dystopiaowo.artisanmobile.transport.AndroidBluetoothDeviceRepository
 import uk.dystopiaowo.artisanmobile.transport.BluetoothAccessException
@@ -175,6 +177,7 @@ class ArtisanAppActivity : ComponentActivity() {
     private var historyError by mutableStateOf<String?>(null)
     private var historyDetail by mutableStateOf<RoastPersistedSession?>(null)
     private var completedSession by mutableStateOf<RoastPersistedSession?>(null)
+    private var chargeTemperatureDropDetector: ChargeTemperatureDropDetector? = null
 
     private var profileHydrationFailures: List<ProfileLoadFailure> = emptyList()
     private var profileHydrationFallbackFromId: String? = null
@@ -265,6 +268,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 activeProfileName = effectiveProfile().displayName,
                 deviceName = selectedDevice?.name ?: activeSessionContext?.device?.name,
                 recoveryNotice = recoveryNotice ?: persistenceNotice,
+                connectionState = monitorState.connectionState,
                 onRoast = ::openRoastFlow,
                 onDeviceMonitor = { screen = ArtisanAppScreen.DEVICE_MONITOR },
                 onHistory = ::openHistory,
@@ -300,6 +304,8 @@ class ArtisanAppActivity : ComponentActivity() {
                 chartChannels = currentChartChannels(),
                 rates = currentRates(),
                 events = eventsState,
+                connectionState = monitorState.connectionState,
+                chargeDetectionMessage = chargeDetectionMessage(),
                 customEventName = customEventName,
                 onCustomEventNameChanged = { customEventName = it },
                 onBackToHome = { screen = ArtisanAppScreen.HOME },
@@ -311,14 +317,13 @@ class ArtisanAppActivity : ComponentActivity() {
                 onCustomEvent = ::addCustomRoastEvent,
                 onStop = ::finishRoast,
                 stopEnabled = completionRetryState.isPending || roastSessionState.status == RoastSessionStatus.RUNNING,
-                stopLabel = if (completionRetryState.isPending) "重試保存" else "停止烘焙",
+                stopLabel = if (completionRetryState.isPending) "重試保存" else "結束＋出豆",
             )
 
             ArtisanAppScreen.ROAST_COMPLETE -> completedSession?.let { session ->
                 RoastCompleteScreen(
                     session = session,
                     chartChannels = chartDefinitions(session),
-                    rates = calculateRates(session),
                     exportNotice = exportNotice ?: persistenceNotice,
                     onBackHome = { screen = ArtisanAppScreen.HOME },
                     onSaveLocal = ::exportToLocal,
@@ -330,6 +335,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 activeProfileName = activeProfile.displayName,
                 deviceName = selectedDevice?.name,
                 recoveryNotice = "完成資料載入中",
+                connectionState = monitorState.connectionState,
                 onRoast = ::openRoastFlow,
                 onDeviceMonitor = { screen = ArtisanAppScreen.DEVICE_MONITOR },
                 onHistory = ::openHistory,
@@ -484,6 +490,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 eventsState = emptyList()
                 activeSessionContext = persisted
                 runningProfileSnapshot = profile
+                chargeTemperatureDropDetector = chargeDetectorFor(channels)
                 completedSession = null
                 completionRetryState.markCompleted()
                 recoveryNotice = null
@@ -497,6 +504,13 @@ class ArtisanAppActivity : ComponentActivity() {
 
     private fun finishRoast() {
         val current = roastSession.snapshot()
+        if (
+            current.status == RoastSessionStatus.RUNNING &&
+            eventsState.none { it.type.id == RoastEventTypes.DROP.id }
+        ) {
+            addRoastEvent(RoastEventTypes.DROP, timestampMillis = System.currentTimeMillis())
+        }
+        chargeTemperatureDropDetector = null
         val stopped = completionRetryState.snapshotForAttempt(current)?.let { candidate ->
             if (candidate.status == RoastSessionStatus.RUNNING) roastSession.stop() else candidate
         } ?: return
@@ -548,6 +562,16 @@ class ArtisanAppActivity : ComponentActivity() {
                 eventsState = persisted.events
                 completionRetryState.markCompleted()
                 activeSessionContext = persisted
+                chargeTemperatureDropDetector = if (
+                    eventsState.any { it.type.id == RoastEventTypes.CHARGE.id }
+                ) {
+                    null
+                } else {
+                    chargeDetectorFor(persisted.channels)
+                }
+                val pendingChargeSample = chargeTemperatureDropDetector?.let { detector ->
+                    persisted.snapshot.samples.firstNotNullOfOrNull(detector::observe)
+                }
                 runningProfileSnapshot = persistedProfile
                 selectedDeviceAddress = selectedDeviceAddress ?: persisted.device.address
                 recoveryNotice = if (wasIdle) "已恢復未完成烘焙：${persisted.beanName}" else null
@@ -558,6 +582,13 @@ class ArtisanAppActivity : ComponentActivity() {
                     )
                 }
                 refreshDevices()
+                pendingChargeSample?.let { sample ->
+                    addRoastEvent(
+                        type = RoastEventTypes.CHARGE,
+                        timestampMillis = sample.timestampMillis,
+                        temperatureSnapshot = temperatureSnapshot(sample),
+                    )
+                }
             }
         }
     }
@@ -566,6 +597,7 @@ class ArtisanAppActivity : ComponentActivity() {
         type: RoastEventType,
         note: String? = null,
         timestampMillis: Long = System.currentTimeMillis(),
+        temperatureSnapshot: RoastEventTemperatureSnapshot? = latestTemperatureSnapshot(),
     ) {
         if (roastSessionState.status != RoastSessionStatus.RUNNING) return
         try {
@@ -573,7 +605,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 session = roastSessionState,
                 type = type,
                 timestampMillis = timestampMillis,
-                temperatureSnapshot = latestTemperatureSnapshot(),
+                temperatureSnapshot = temperatureSnapshot,
                 note = note,
             )
             eventsState = eventStore.snapshot()
@@ -589,10 +621,44 @@ class ArtisanAppActivity : ComponentActivity() {
         }
     }
 
+    private fun maybeMarkCharge(sample: RoastSessionSample) {
+        if (eventsState.any { it.type.id == RoastEventTypes.CHARGE.id }) {
+            chargeTemperatureDropDetector = null
+            return
+        }
+        val firstCrossing = chargeTemperatureDropDetector?.observe(sample) ?: return
+        addRoastEvent(
+            type = RoastEventTypes.CHARGE,
+            timestampMillis = firstCrossing.timestampMillis,
+            temperatureSnapshot = temperatureSnapshot(firstCrossing),
+        )
+    }
+
+    private fun chargeDetectorFor(channels: List<RoastSessionChannelSnapshot>) =
+        channels.firstOrNull { it.semanticRole == RoastChannelSemanticRole.BT }
+            ?.channelId
+            ?.let(::ChargeTemperatureDropDetector)
+
+    private fun chargeDetectionMessage(): String {
+        if (eventsState.any { it.type.id == RoastEventTypes.CHARGE.id }) return "已記錄入豆事件"
+        if (chargeTemperatureDropDetector == null) return "BT 通道未設定，無法自動標記入豆"
+        val highWatermark = chargeTemperatureDropDetector?.highWatermark()
+            ?.let { "目前 BT 高點 ${String.format(Locale.US, "%.1f", it)}°C；" }
+            .orEmpty()
+        return "等待入豆：${highWatermark}BT 自高點下降 5°C，連續 2 筆確認"
+    }
+
+    private fun temperatureSnapshot(sample: RoastSessionSample): RoastEventTemperatureSnapshot? {
+        val values = sample.readings
+            .filter { it.error == null && it.value != null }
+            .associate { it.channelId to requireNotNull(it.value) }
+        return values.takeIf { it.isNotEmpty() }?.let(::RoastEventTemperatureSnapshot)
+    }
+
     private fun addCustomRoastEvent() {
         val label = customEventName.trim()
         if (label.isBlank()) return
-        addRoastEvent(RoastEventTypes.custom(UUID.randomUUID().toString(), label), note = label)
+        addRoastEvent(RoastEventTypes.custom(UUID.randomUUID().toString(), label))
         customEventName = ""
     }
 
@@ -989,6 +1055,7 @@ class ArtisanAppActivity : ComponentActivity() {
         if (roastSessionState.status == RoastSessionStatus.RUNNING) {
             val next = roastSession.accept(sample.toRoastSample())
             roastSessionState = next
+            next.latestSample?.let(::maybeMarkCharge)
             maybeMarkDryEnd(next, sample.timestampMillis)
             val sessionSample = next.latestSample ?: return
             val sessionId = next.sessionId ?: return
