@@ -24,15 +24,15 @@ class AndroidBluetoothDeviceRepository(
         if (!permissionController.hasConnectPermission()) {
             throw BluetoothAccessException(BluetoothAccessException.Reason.CONNECT_PERMISSION_MISSING)
         }
-        BluetoothDeviceFilter.filter(
-            adapter.bondedDevices.map { device ->
+        adapter.bondedDevices
+            .map { device ->
                 BluetoothDeviceInfo(
                     name = device.name.orEmpty(),
                     address = device.address,
                 )
-            },
-            profile.discovery,
-        )
+            }
+            .distinctBy(BluetoothDeviceInfo::address)
+            .sortedWith(compareBy<BluetoothDeviceInfo> { it.name }.thenBy { it.address })
     } catch (error: BluetoothAccessException) {
         throw error
     } catch (error: SecurityException) {
