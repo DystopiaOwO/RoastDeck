@@ -20,6 +20,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import uk.dystopiaowo.artisanmobile.domain.BluetoothDeviceInfo
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole
@@ -27,12 +29,15 @@ import uk.dystopiaowo.artisanmobile.ui.components.ArtisanAction
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanActionEmphasis
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanDebugValue
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanDeviceRow
-import uk.dystopiaowo.artisanmobile.ui.components.ArtisanMetric
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanSection
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanStatus
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanStatusKind
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanSurface
 import uk.dystopiaowo.artisanmobile.ui.theme.ArtisanTheme
+import uk.dystopiaowo.artisanmobile.ui.components.ArtisanPage
+import uk.dystopiaowo.artisanmobile.ui.components.ArtisanPageHeader
+import uk.dystopiaowo.artisanmobile.ui.components.ArtisanOptionRow
+import uk.dystopiaowo.artisanmobile.ui.components.ArtisanChoices
 
 data class DeviceChannelMappingUiState(
     val channelId: String,
@@ -71,39 +76,22 @@ fun DeviceMonitorScreen(
         MonitorConnectionUiState.DISCONNECTED -> "未連線"
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(ArtisanTheme.tokens.spacing.screen),
-            verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
-        ) {
-            ArtisanAction("返回主選單", onBack, emphasis = ArtisanActionEmphasis.SECONDARY)
-
-            ArtisanSection(
-                title = "設備監控",
-            ) {
-                ArtisanStatus(connectionLabel, connectionKind, state.selectedDeviceName ?: "尚未選擇裝置")
+    ArtisanPage {
+            ArtisanPageHeader("設備監控", onBack)
+            ArtisanSurface(modifier = Modifier.fillMaxWidth(), raised = true) {
+                ArtisanStatus(connectionLabel, connectionKind)
+                Spacer(Modifier.height(ArtisanTheme.tokens.spacing.compact))
+                Text(state.selectedDeviceName ?: "尚未選擇裝置",
+                    color = colors.textPrimary, style = MaterialTheme.typography.titleLarge)
+                Text("設定檔 · ${state.profileName}", color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall)
                 state.connectionDetail?.let {
-                    Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                     Text(it, color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
                 }
-                Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                Text(
-                    "設定檔：${state.profileName} · 最後更新：${state.lastUpdate}",
-                    color = colors.textSecondary,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                ArtisanAction(
-                    "設定檔與顯示設定",
-                    onProfileManagement,
-                    emphasis = ArtisanActionEmphasis.SECONDARY,
-                )
+                Text("最後更新 · ${state.lastUpdate}", color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall)
             }
-
+            ArtisanOptionRow("設定檔與顯示設定", onProfileManagement)
             ArtisanSection("裝置") {
                 if (state.permissionMessage.isNotBlank()) {
                     ArtisanStatus(state.permissionMessage, ArtisanStatusKind.WARNING)
@@ -136,15 +124,10 @@ fun DeviceMonitorScreen(
                         Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.section))
                     }
                 }
-                ArtisanAction(
-                    "重新整理裝置",
-                    onRefreshDevices,
-                    modifier = Modifier.fillMaxWidth(),
-                    emphasis = ArtisanActionEmphasis.SECONDARY,
-                )
+                ArtisanOptionRow("重新整理裝置", onRefreshDevices)
             }
 
-            ArtisanSection("連線操作") {
+            if (selectedDevice != null) ArtisanSection("連線操作") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
@@ -153,21 +136,21 @@ fun DeviceMonitorScreen(
                         "連線",
                         { selectedDevice?.let(onConnect) },
                         modifier = Modifier.weight(1f),
-                        enabled = selectedDevice != null && state.connectionState != MonitorConnectionUiState.CONNECTING,
+                        enabled = state.connectionState != MonitorConnectionUiState.CONNECTING,
                     )
                     ArtisanAction(
                         "中斷",
                         { selectedDevice?.let(onDisconnect) },
                         modifier = Modifier.weight(1f),
                         emphasis = ArtisanActionEmphasis.SECONDARY,
-                        enabled = selectedDevice != null && state.connectionState != MonitorConnectionUiState.DISCONNECTED,
+                        enabled = state.connectionState != MonitorConnectionUiState.DISCONNECTED,
                     )
                     ArtisanAction(
                         "重新連線",
                         { selectedDevice?.let(onReconnect) },
                         modifier = Modifier.weight(1f),
                         emphasis = ArtisanActionEmphasis.SECONDARY,
-                        enabled = selectedDevice != null,
+                        enabled = true,
                     )
                 }
             }
@@ -176,24 +159,12 @@ fun DeviceMonitorScreen(
                 ArtisanStatus(state.notice, ArtisanStatusKind.INFO)
             }
 
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val spacing = ArtisanTheme.tokens.spacing.section
-                val minimumCardWidth = 140.dp * LocalDensity.current.fontScale + spacing * 2
-                if (maxWidth >= minimumCardWidth * 2 + spacing) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(spacing),
-                    ) {
-                        state.channels.take(2).forEach { channel ->
-                            DeviceMetricCard(channel, Modifier.weight(1f))
-                        }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
-                        state.channels.take(2).forEach { channel ->
-                            DeviceMetricCard(channel, Modifier.fillMaxWidth())
-                        }
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
+            ) {
+                state.channels.take(2).forEach { channel ->
+                    DeviceMetricCard(channel, Modifier.weight(1f))
                 }
             }
             state.channels.drop(2).forEach { channel ->
@@ -211,33 +182,19 @@ fun DeviceMonitorScreen(
                         Text(mapping.label, color = colors.textPrimary, style = MaterialTheme.typography.titleMedium)
                         Text(mapping.channelId, color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
                         Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
-                        ) {
-                            RoastChannelSemanticRole.entries.forEach { role ->
-                                ArtisanAction(
-                                    label = role.displayName(),
-                                    onClick = { onRoleSelected(mapping.channelId, role) },
-                                    emphasis = if (mapping.role == role) {
-                                        ArtisanActionEmphasis.PRIMARY
-                                    } else {
-                                        ArtisanActionEmphasis.SECONDARY
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
+                        ArtisanChoices(
+                            RoastChannelSemanticRole.entries.map { it.displayName() },
+                            RoastChannelSemanticRole.entries.indexOf(mapping.role),
+                        ) { onRoleSelected(mapping.channelId, RoastChannelSemanticRole.entries[it]) }
                     }
                     Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                 }
             }
 
             ArtisanSection("診斷資訊") {
-                ArtisanAction(
-                    if (state.debugExpanded) "收合診斷資訊" else "顯示診斷資訊",
-                    onDebugToggle,
-                    emphasis = ArtisanActionEmphasis.SECONDARY,
+                ArtisanOptionRow(
+                    if (state.debugExpanded) "收合診斷資訊" else "顯示診斷資訊", onDebugToggle,
+                    trailing = if (state.debugExpanded) "−" else "+",
                 )
                 if (state.debugExpanded) {
                     Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
@@ -251,7 +208,6 @@ fun DeviceMonitorScreen(
                     }
                 }
             }
-        }
     }
 }
 
@@ -263,11 +219,32 @@ private fun RoastChannelSemanticRole.displayName(): String = when (this) {
 
 @Composable
 private fun DeviceMetricCard(channel: MonitorChannelUiState, modifier: Modifier = Modifier) {
-    ArtisanMetric(
-        label = channel.label,
-        value = channel.value,
-        unit = channel.unit,
-        detail = "原始值：${channel.rawValue}",
-        modifier = modifier,
-    )
+    ArtisanSurface(modifier = modifier, raised = true) {
+        Text(channel.label, color = ArtisanTheme.colors.textSecondary,
+            style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(ArtisanTheme.tokens.spacing.compact))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val scale = LocalDensity.current.fontScale
+            val displayLength = channel.value.length + channel.unit.orEmpty().length + 1
+            val fittedSize = minOf(32f, maxWidth.value / (displayLength.coerceAtLeast(4) * 0.65f * scale))
+            Row(verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+                Text(channel.value, maxLines = 1,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = androidx.compose.ui.unit.TextUnit(
+                            fittedSize,
+                            androidx.compose.ui.unit.TextUnitType.Sp,
+                        ),
+                    ),
+                    color = ArtisanTheme.colors.textPrimary)
+                channel.unit?.let { unit ->
+                    Text(" $unit", color = ArtisanTheme.colors.textSecondary,
+                        style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        Text("原始值：${channel.rawValue}", color = ArtisanTheme.colors.textSecondary,
+            style = MaterialTheme.typography.bodySmall)
+    }
 }

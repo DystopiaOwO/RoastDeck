@@ -46,7 +46,7 @@ object ArtisanAlogExporter {
     fun export(session: RoastPersistedSession, zoneId: ZoneId = ZoneId.systemDefault()): ArtisanAlogDocument {
         requireStopped(session)
         val samples = session.snapshot.samples
-        if (samples.isEmpty()) throw ArtisanAlogExportException("沒有 sample，無法建立 Artisan .alog")
+        if (samples.isEmpty()) throw ArtisanAlogExportException("沒有溫度樣本，無法建立 Artisan .alog")
 
         val etChannel = semanticChannel(session, RoastChannelSemanticRole.ET)
         val btChannel = semanticChannel(session, RoastChannelSemanticRole.BT)

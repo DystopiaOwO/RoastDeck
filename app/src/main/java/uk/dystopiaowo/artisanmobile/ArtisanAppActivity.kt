@@ -264,6 +264,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 activeProfileName = effectiveProfile().displayName,
                 deviceName = selectedDevice?.name ?: activeSessionContext?.device?.name,
                 recoveryNotice = recoveryNotice ?: persistenceNotice,
+                connectionState = monitorState.connectionState,
                 onRoast = ::openRoastFlow,
                 onDeviceMonitor = { screen = ArtisanAppScreen.DEVICE_MONITOR },
                 onHistory = ::openHistory,
@@ -310,14 +311,13 @@ class ArtisanAppActivity : ComponentActivity() {
                 onCustomEvent = ::addCustomRoastEvent,
                 onStop = ::finishRoast,
                 stopEnabled = completionRetryState.isPending || roastSessionState.status == RoastSessionStatus.RUNNING,
-                stopLabel = if (completionRetryState.isPending) "重試保存" else "停止烘焙",
+                stopLabel = if (completionRetryState.isPending) "重試保存" else "完成烘焙",
             )
 
             ArtisanAppScreen.ROAST_COMPLETE -> completedSession?.let { session ->
                 RoastCompleteScreen(
                     session = session,
                     chartChannels = chartDefinitions(session),
-                    rates = calculateRates(session),
                     exportNotice = exportNotice ?: persistenceNotice,
                     onBackHome = { screen = ArtisanAppScreen.HOME },
                     onSaveLocal = ::exportToLocal,
@@ -329,6 +329,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 activeProfileName = activeProfile.displayName,
                 deviceName = selectedDevice?.name,
                 recoveryNotice = "完成資料載入中",
+                connectionState = monitorState.connectionState,
                 onRoast = ::openRoastFlow,
                 onDeviceMonitor = { screen = ArtisanAppScreen.DEVICE_MONITOR },
                 onHistory = ::openHistory,
@@ -591,7 +592,7 @@ class ArtisanAppActivity : ComponentActivity() {
     private fun addCustomRoastEvent() {
         val label = customEventName.trim()
         if (label.isBlank()) return
-        addRoastEvent(RoastEventTypes.custom(UUID.randomUUID().toString(), label), note = label)
+        addRoastEvent(RoastEventTypes.custom(UUID.randomUUID().toString(), label))
         customEventName = ""
     }
 

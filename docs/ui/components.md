@@ -131,6 +131,15 @@ localization.
 - Reuse: TX/RX HEX, response latency, CRC, raw register, last error.
 - References: `screenshots/warm-workshop-light.png` and Dark counterpart.
 
+### Shared page primitives (`ArtisanPage.kt`)
+
+- `ArtisanPage`: scrollable page with safe-area and IME insets owned by the viewport; uses existing screen spacing and background tokens.
+- `ArtisanPageHeader`: back navigation, optional trailing action, and page title; compact mode keeps the workspace header on one row.
+- `ArtisanOptionRow`: secondary navigation or disclosure with optional detail and trailing indicator; minimum 56dp target, button semantics, supports disabled state.
+- `ArtisanChoices`: selected option chips with a check mark and brand accent; minimum 48dp targets, stacked below 330dp available width or above 1.2 font scale.
+- All state and callbacks come from callers. These components must not access stores, Bluetooth, or navigation controllers directly.
+- Runtime evidence and validation scope: [pages-polish.md](pages-polish.md).
+
 ## Screenshot evidence
 
 The screenshot catalog is stored under `docs/ui/screenshots/`. The required

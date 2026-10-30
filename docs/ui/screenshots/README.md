@@ -57,3 +57,14 @@ choices, and the Chinese-first management UI.
 
 The concept board generated for visual direction selection is intentionally not
 copied here as screenshot evidence; it is not a runtime render.
+
+## Other-page polish — 2026-09-19
+
+`pages-polish/` contains real renders of `ArtisanAppActivity` on the API 36
+`artisan-art14-api36` emulator, captured with
+`adb -s emulator-5554 exec-out screencap -p > <file>.png` in PowerShell 7.
+The viewport is 1080x1920 at 420 dpi and font scale 1.0, except `*-large.png`
+(480 dpi / 360dp, font scale 1.3). Light/Dark theme is indicated in filenames;
+large screenshots use Light. UI state was checked with UI Automator dumps and
+visual inspection. No temperature device was connected. See
+[the report](../pages-polish.md) for the flow coverage and screenshot index.
