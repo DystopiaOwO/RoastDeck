@@ -313,11 +313,10 @@ class ArtisanAppActivity : ComponentActivity() {
                 onFirstCrackStart = { addRoastEvent(RoastEventTypes.FIRST_CRACK_START) },
                 onFirstCrackEnd = { addRoastEvent(RoastEventTypes.FIRST_CRACK_END) },
                 onSecondCrackStart = { addRoastEvent(RoastEventTypes.SECOND_CRACK_START) },
-                onDrop = { addRoastEvent(RoastEventTypes.DROP) },
                 onCustomEvent = ::addCustomRoastEvent,
                 onStop = ::finishRoast,
                 stopEnabled = completionRetryState.isPending || roastSessionState.status == RoastSessionStatus.RUNNING,
-                stopLabel = if (completionRetryState.isPending) "重試保存" else "結束＋出豆",
+                stopLabel = if (completionRetryState.isPending) "重試保存" else "出豆並結束",
             )
 
             ArtisanAppScreen.ROAST_COMPLETE -> completedSession?.let { session ->
