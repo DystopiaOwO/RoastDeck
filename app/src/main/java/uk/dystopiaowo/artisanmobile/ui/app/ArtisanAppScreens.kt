@@ -519,7 +519,7 @@ fun HistoryDetailScreen(
         RoastChart(session.snapshot, chartChannels, Modifier.fillMaxWidth(), title = "歷史溫度曲線")
         PrimaryChannelMetrics(session.snapshot, chartChannels, rates)
         OtherChannelAndErrorDetails(session.snapshot, chartChannels)
-        ArtisanSection("烘焙事件") { EventList(session.events) }
+        ArtisanSection("烘焙事件") { EventList(session.events, eventChannelLabels(session.channels)) }
         ExportActions(onSaveLocal, onSaveDrive, onShare, exportNotice, session.snapshot.samples.isNotEmpty())
         SessionDetailSection(session)
     }
