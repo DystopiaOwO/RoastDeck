@@ -70,7 +70,7 @@ fun ArtisanOptionRow(
     Surface(
         onClick = onClick, enabled = enabled,
         modifier = Modifier.fillMaxWidth().semantics { role = Role.Button },
-        color = ArtisanTheme.colors.surface,
+        color = if (enabled) ArtisanTheme.colors.surface else ArtisanTheme.colors.surfaceRaised,
         shape = RoundedCornerShape(ArtisanTheme.tokens.shapes.controlRadius),
     ) {
         Row(Modifier.heightIn(min = 56.dp).padding(ArtisanTheme.tokens.spacing.section),
@@ -80,10 +80,12 @@ fun ArtisanOptionRow(
                 Text(label, style = MaterialTheme.typography.bodyLarge,
                     color = if (enabled) ArtisanTheme.colors.textPrimary else ArtisanTheme.colors.textSecondary)
                 detail?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = ArtisanTheme.colors.textSecondary)
+                    Text(it, style = MaterialTheme.typography.bodySmall,
+                        color = ArtisanTheme.colors.textSecondary.copy(alpha = if (enabled) 1f else 0.7f))
                 }
             }
-            Text(trailing, color = ArtisanTheme.colors.accent, style = MaterialTheme.typography.titleMedium)
+            Text(trailing, color = if (enabled) ArtisanTheme.colors.accent else ArtisanTheme.colors.textSecondary,
+                style = MaterialTheme.typography.titleMedium)
         }
     }
 }

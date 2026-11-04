@@ -109,7 +109,7 @@ fun DeviceMonitorScreen(
                     )
                     Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                 }
-                if (state.pairedDevices.isEmpty()) {
+                if (!state.canRequestBluetoothPermission && state.permissionMessage.isBlank() && state.pairedDevices.isEmpty()) {
                     ArtisanStatus("目前沒有可用的已配對設備", ArtisanStatusKind.INFO)
                     Text("請確認手機藍牙已開啟，並在藍牙設定中配對烘豆機，再回來重新整理裝置。",
                         color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)

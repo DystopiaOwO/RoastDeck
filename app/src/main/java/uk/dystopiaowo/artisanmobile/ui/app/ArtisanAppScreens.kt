@@ -64,6 +64,7 @@ import uk.dystopiaowo.artisanmobile.roast.RoastPersistedSession
 import uk.dystopiaowo.artisanmobile.roast.RoastRateOfRiseSeries
 import uk.dystopiaowo.artisanmobile.roast.RoastRateOfRiseStatus
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionChannelSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 import uk.dystopiaowo.artisanmobile.profile.defaultChannelSemanticRole
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanAction
@@ -131,6 +132,7 @@ fun RoastWorkspaceScreen(
     chartChannels: List<RoastChartChannelDefinition>,
     rates: List<RoastRateOfRiseSeries>,
     events: List<RoastEvent>,
+    eventChannelLabels: Map<String, String> = emptyMap(),
     connectionState: MonitorConnectionUiState,
     chargeDetectionMessage: String,
     customEventName: String,
@@ -230,7 +232,7 @@ fun RoastWorkspaceScreen(
 
                 OtherChannelAndErrorDetails(session, chartChannels)
 
-                ArtisanSection("事件紀錄") { EventList(events) }
+                ArtisanSection("事件紀錄") { EventList(events, eventChannelLabels) }
             }
 
             RoastQuickActions(
@@ -631,7 +633,7 @@ private fun rateOfRiseLabel(series: RoastRateOfRiseSeries): String {
 }
 
 @Composable
-internal fun EventList(events: List<RoastEvent>) {
+internal fun EventList(events: List<RoastEvent>, channelLabels: Map<String, String> = emptyMap()) {
     if (events.isEmpty()) {
         ArtisanStatus("尚無事件", ArtisanStatusKind.INFO)
         return
@@ -646,13 +648,22 @@ internal fun EventList(events: List<RoastEvent>) {
                 Text(it, color = ArtisanTheme.colors.textSecondary)
             }
             event.temperatureSnapshot?.values?.toSortedMap()?.forEach { (channel, value) ->
-                ArtisanDebugValue(channel, String.format(Locale.US, "%.1f °C", value))
+                ArtisanDebugValue(channelLabels[channel] ?: channel, String.format(Locale.US, "%.1f °C", value))
             }
             Spacer(Modifier.height(ArtisanTheme.tokens.spacing.compact))
             HorizontalDivider(color = ArtisanTheme.colors.border)
         }
     }
 }
+
+internal fun eventChannelLabels(channels: List<RoastSessionChannelSnapshot>): Map<String, String> =
+    channels.associate { channel ->
+        channel.channelId to when (channel.semanticRole) {
+            RoastChannelSemanticRole.ET -> "爐溫（ET）"
+            RoastChannelSemanticRole.BT -> "豆溫（BT）"
+            RoastChannelSemanticRole.OTHER -> channel.channelId
+        }
+    }
 
 @Composable
 internal fun SessionDetailSection(session: RoastPersistedSession) {

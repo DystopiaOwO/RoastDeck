@@ -84,6 +84,7 @@ import uk.dystopiaowo.artisanmobile.ui.app.RoastCompleteScreen
 import uk.dystopiaowo.artisanmobile.ui.app.RoastPrepScreen
 import uk.dystopiaowo.artisanmobile.ui.app.RoastWorkspaceScreen
 import uk.dystopiaowo.artisanmobile.ui.app.chartDefinitions
+import uk.dystopiaowo.artisanmobile.ui.app.eventChannelLabels
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanStatusKind
 import uk.dystopiaowo.artisanmobile.ui.monitor.DeviceChannelMappingUiState
 import uk.dystopiaowo.artisanmobile.ui.monitor.DeviceMonitorScreen
@@ -304,6 +305,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 chartChannels = currentChartChannels(),
                 rates = currentRates(),
                 events = eventsState,
+                eventChannelLabels = eventChannelLabels(activeSessionContext?.channels.orEmpty()),
                 connectionState = monitorState.connectionState,
                 chargeDetectionMessage = chargeDetectionMessage(),
                 customEventName = customEventName,
@@ -639,12 +641,12 @@ class ArtisanAppActivity : ComponentActivity() {
             ?.let(::ChargeTemperatureDropDetector)
 
     private fun chargeDetectionMessage(): String {
-        if (eventsState.any { it.type.id == RoastEventTypes.CHARGE.id }) return "已記錄入豆事件"
-        if (chargeTemperatureDropDetector == null) return "BT 通道未設定，無法自動標記入豆"
+        if (eventsState.any { it.type.id == RoastEventTypes.CHARGE.id }) return "已記錄投豆事件"
+        if (chargeTemperatureDropDetector == null) return "BT 通道未設定，無法自動標記投豆"
         val highWatermark = chargeTemperatureDropDetector?.highWatermark()
             ?.let { "目前 BT 高點 ${String.format(Locale.US, "%.1f", it)}°C；" }
             .orEmpty()
-        return "等待入豆：${highWatermark}BT 自高點下降 5°C，連續 2 筆確認"
+        return "等待投豆：${highWatermark}BT 自高點下降 5°C，連續 2 筆確認"
     }
 
     private fun temperatureSnapshot(sample: RoastSessionSample): RoastEventTemperatureSnapshot? {

@@ -25,7 +25,7 @@ fun RoastCompleteScreen(
         ArtisanPageHeader("本次烘焙成果", onBackHome)
         RoastSummary(session)
         RoastChart(session.snapshot, chartChannels, Modifier.fillMaxWidth(), title = "完成曲線")
-        ArtisanSection("烘焙事件") { EventList(session.events) }
+        ArtisanSection("烘焙事件") { EventList(session.events, eventChannelLabels(session.channels)) }
         if (session.snapshot.status == RoastSessionStatus.STOPPED) {
             ExportActions(onSaveLocal, onSaveDrive, onShare, exportNotice, session.snapshot.samples.isNotEmpty())
         }
