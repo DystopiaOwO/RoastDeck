@@ -2,7 +2,7 @@
 
 Android 行動版咖啡烘焙監控 App。目標不是綁定單一烘豆機或公板，而是建立可擴充的裝置架構，讓不同設備透過各自的 Device Profile / Driver 接入。
 
-目前第一個實作與驗證的裝置是 **OLOMO Artisan 公板**。OLOMO 同時是 App 在「尚未載入任何其他設定檔」時的內建預設 Profile。
+目前第一個實作並進行驗收的裝置是 **OLOMO Artisan 公板**。OLOMO 同時是 App 在「尚未載入任何其他設定檔」時的內建預設 Profile。
 
 > 裝置接入與烘焙核心已有實作；即時入豆與手動出豆流程正在 ART-50 分支開發及審查。OLOMO 的完整真機連線、取樣及烘焙流程仍待驗收。完整 roadmap 見 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
