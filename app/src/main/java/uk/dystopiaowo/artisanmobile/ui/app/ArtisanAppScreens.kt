@@ -140,11 +140,10 @@ fun RoastWorkspaceScreen(
     onFirstCrackStart: () -> Unit,
     onFirstCrackEnd: () -> Unit,
     onSecondCrackStart: () -> Unit,
-    onDrop: () -> Unit,
     onCustomEvent: () -> Unit,
     onStop: () -> Unit,
     stopEnabled: Boolean = session.status == RoastSessionStatus.RUNNING,
-    stopLabel: String = "停止烘焙",
+    stopLabel: String = "出豆並結束",
 ) {
     var actionsExpanded by rememberSaveable { mutableStateOf(false) }
     var customEventDialogVisible by rememberSaveable { mutableStateOf(false) }
@@ -157,7 +156,6 @@ fun RoastWorkspaceScreen(
     val nextAction = when {
         !hasCharge -> null
         !hasFirstCrack -> "一爆" to onFirstCrackStart
-        !hasDrop -> "出豆" to onDrop
         else -> null
     }
     LaunchedEffect(session.status, session.startTimeMillis, session.endTimeMillis) {
@@ -377,7 +375,7 @@ private fun RoastQuickActions(
                     .semantics { contentDescription = stopLabel },
                 shape = RoundedCornerShape(16.dp),
             ) {
-                Text(if (stopLabel == "重試保存") stopLabel else "結束＋出豆")
+                Text(stopLabel)
             }
 
             Box {
