@@ -62,7 +62,6 @@ fun DeviceMonitorScreen(
     onDebugToggle: () -> Unit,
 ) {
     val colors = ArtisanTheme.colors
-    val selectedDevice = state.pairedDevices.firstOrNull { it.address == state.selectedDeviceAddress }
     val connectionKind = when (state.connectionState) {
         MonitorConnectionUiState.CONNECTED -> ArtisanStatusKind.CONNECTED
         MonitorConnectionUiState.ERROR -> ArtisanStatusKind.ERROR
@@ -88,6 +87,10 @@ fun DeviceMonitorScreen(
                 state.connectionDetail?.let {
                     Text(it, color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
                 }
+                if (state.connectionState == MonitorConnectionUiState.ERROR) {
+                    Text("請確認烘豆機已開機且在附近，再按重新連線。", color = colors.textSecondary,
+                        style = MaterialTheme.typography.bodyMedium)
+                }
                 Text("最後更新 · ${state.lastUpdate}", color = colors.textSecondary,
                     style = MaterialTheme.typography.bodySmall)
             }
@@ -108,15 +111,24 @@ fun DeviceMonitorScreen(
                 }
                 if (state.pairedDevices.isEmpty()) {
                     ArtisanStatus("目前沒有可用的已配對設備", ArtisanStatusKind.INFO)
+                    Text("請確認手機藍牙已開啟，並在藍牙設定中配對烘豆機，再回來重新整理裝置。",
+                        color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    state.pairedDevices.forEach { device ->
+                    if (state.connectionState == MonitorConnectionUiState.CONNECTED || state.connectionState == MonitorConnectionUiState.CONNECTING) {
+                        Text("要切換設備，請先中斷目前的連線。", color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                    state.pairedDevices.sortedBy { if (it.address == state.selectedDeviceAddress) 0 else 1 }.forEach { device ->
+                        val selected = device.address == state.selectedDeviceAddress
+                        val busy = state.connectionState == MonitorConnectionUiState.CONNECTING
+                        val connected = state.connectionState == MonitorConnectionUiState.CONNECTED
                         ArtisanDeviceRow(
-                            name = device.name,
+                            name = device.name.ifBlank { "未命名裝置" },
                             address = device.address,
-                            status = if (device.address == state.selectedDeviceAddress) "目前選取" else "可選擇",
-                            onConnect = { onConnect(device) },
-                            onDisconnect = { onDisconnect(device) },
-                            onReconnect = { onReconnect(device) },
+                            status = if (selected) connectionLabel else "已配對",
+                            onConnect = if (!busy && !connected && !(selected && state.connectionState == MonitorConnectionUiState.ERROR)) ({ onConnect(device) }) else null,
+                            onDisconnect = if (selected && (connected || busy)) ({ onDisconnect(device) }) else null,
+                            onReconnect = if (selected && state.connectionState == MonitorConnectionUiState.ERROR) ({ onReconnect(device) }) else null,
                             connectLabel = "連線",
                             disconnectLabel = "中斷",
                             reconnectLabel = "重新連線",
@@ -125,34 +137,6 @@ fun DeviceMonitorScreen(
                     }
                 }
                 ArtisanOptionRow("重新整理裝置", onRefreshDevices)
-            }
-
-            if (selectedDevice != null) ArtisanSection("連線操作") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
-                ) {
-                    ArtisanAction(
-                        "連線",
-                        { selectedDevice?.let(onConnect) },
-                        modifier = Modifier.weight(1f),
-                        enabled = state.connectionState != MonitorConnectionUiState.CONNECTING,
-                    )
-                    ArtisanAction(
-                        "中斷",
-                        { selectedDevice?.let(onDisconnect) },
-                        modifier = Modifier.weight(1f),
-                        emphasis = ArtisanActionEmphasis.SECONDARY,
-                        enabled = state.connectionState != MonitorConnectionUiState.DISCONNECTED,
-                    )
-                    ArtisanAction(
-                        "重新連線",
-                        { selectedDevice?.let(onReconnect) },
-                        modifier = Modifier.weight(1f),
-                        emphasis = ArtisanActionEmphasis.SECONDARY,
-                        enabled = true,
-                    )
-                }
             }
 
             if (state.notice.isNotBlank()) {
