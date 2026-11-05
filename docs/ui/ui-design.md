@@ -85,18 +85,18 @@ border / accent / success / warning / danger / info
   clear empty/error state in both Light and Dark.
 - The live roast workspace keeps current temperature and RoR in the same
   metric surface for each displayed channel.
-- Roast event actions are a stateful progression: Charge -> Dry End -> First
-  Crack Start. After First Crack Start, the user can either Drop directly or
-  continue through First Crack End -> Second Crack Start -> Drop.
+- Roast event actions expose Charge fallback, First Crack Start, Second Crack
+  Start, and Drop. After First Crack Start, the user can record Second Crack
+  Start or Drop directly. Drop also finishes the session.
 - Roast preparation asks for the bean name only. The optional Dry End
   temperature belongs to the active device profile and is reused for later
   roasts using that profile.
-- Dry End can be marked manually or automatically when an optional bean-
-  temperature threshold is reached and an explicit BT mapping exists. When BT
-  is unknown, automatic marking is disabled rather than inferred from channel
-  order.
-- The mobile action surface does not provide Second Crack End. Existing
-  Second Crack End events remain readable and exportable for compatibility.
+- In connected-device recording, an optional bean-temperature threshold can
+  mark Dry End automatically when an explicit BT mapping exists; no manual
+  Dry End button is shown there. Manual Dry End entry belongs only to a manual
+  recording workflow. When BT is unknown, automatic marking is disabled.
+- The mobile action surface does not provide First Crack End or Second Crack
+  End. Existing end events remain readable and exportable for compatibility.
   Only currently valid actions are shown in the floating action area; custom
   events remain available separately.
 - When semantic mapping is unavailable, use human-readable neutral labels such

@@ -313,7 +313,6 @@ class ArtisanAppActivity : ComponentActivity() {
                 onBackToHome = { screen = ArtisanAppScreen.HOME },
                 onCharge = { addRoastEvent(RoastEventTypes.CHARGE) },
                 onFirstCrackStart = { addRoastEvent(RoastEventTypes.FIRST_CRACK_START) },
-                onFirstCrackEnd = { addRoastEvent(RoastEventTypes.FIRST_CRACK_END) },
                 onSecondCrackStart = { addRoastEvent(RoastEventTypes.SECOND_CRACK_START) },
                 onCustomEvent = ::addCustomRoastEvent,
                 onStop = ::finishRoast,
@@ -643,6 +642,12 @@ class ArtisanAppActivity : ComponentActivity() {
     private fun chargeDetectionMessage(): String {
         if (eventsState.any { it.type.id == RoastEventTypes.CHARGE.id }) return "已記錄投豆事件"
         if (chargeTemperatureDropDetector == null) return "BT 通道未設定，無法自動標記投豆"
+        if (monitorState.connectionState != MonitorConnectionUiState.CONNECTED) {
+            return "設備未連線，無法自動偵測投豆；可手動補記"
+        }
+        if (chargeTemperatureDropDetector?.highWatermark() == null) {
+            return "等待有效 BT 溫度，才能自動偵測投豆"
+        }
         val highWatermark = chargeTemperatureDropDetector?.highWatermark()
             ?.let { "目前 BT 高點 ${String.format(Locale.US, "%.1f", it)}°C；" }
             .orEmpty()

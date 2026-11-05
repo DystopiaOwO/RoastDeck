@@ -140,7 +140,6 @@ fun RoastWorkspaceScreen(
     onBackToHome: () -> Unit,
     onCharge: () -> Unit,
     onFirstCrackStart: () -> Unit,
-    onFirstCrackEnd: () -> Unit,
     onSecondCrackStart: () -> Unit,
     onCustomEvent: () -> Unit,
     onStop: () -> Unit,
@@ -152,12 +151,13 @@ fun RoastWorkspaceScreen(
     var clockNowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val hasCharge = events.any { it.type.id == RoastEventTypes.CHARGE.id }
     val hasFirstCrack = events.any { it.type.id == RoastEventTypes.FIRST_CRACK_START.id }
-    val hasFirstCrackEnd = events.any { it.type.id == RoastEventTypes.FIRST_CRACK_END.id }
     val hasSecondCrack = events.any { it.type.id == RoastEventTypes.SECOND_CRACK_START.id }
     val hasDrop = events.any { it.type.id == RoastEventTypes.DROP.id }
     val nextAction = when {
-        !hasCharge -> null
-        !hasFirstCrack -> "一爆" to onFirstCrackStart
+        session.status != RoastSessionStatus.RUNNING || hasDrop -> null
+        !hasCharge -> "補記投豆" to onCharge
+        !hasFirstCrack -> "一爆開始" to onFirstCrackStart
+        !hasSecondCrack -> "二爆開始" to onSecondCrackStart
         else -> null
     }
     LaunchedEffect(session.status, session.startTimeMillis, session.endTimeMillis) {
@@ -218,6 +218,7 @@ fun RoastWorkspaceScreen(
                     chargeDetectionMessage,
                     when {
                         hasCharge -> ArtisanStatusKind.CONNECTED
+                        connectionState != MonitorConnectionUiState.CONNECTED -> ArtisanStatusKind.WARNING
                         chargeDetectionMessage.startsWith("BT 通道未設定") -> ArtisanStatusKind.WARNING
                         else -> ArtisanStatusKind.INFO
                     },
@@ -244,26 +245,11 @@ fun RoastWorkspaceScreen(
                     ),
                 actionsExpanded = actionsExpanded,
                 onToggle = { actionsExpanded = !actionsExpanded },
-                showFirstCrackEnd = hasFirstCrack && !hasFirstCrackEnd && !hasDrop,
-                showSecondCrack = hasFirstCrackEnd && !hasSecondCrack && !hasDrop,
-                showManualCharge = !hasCharge,
                 nextAction = nextAction?.let { (label, onClick) ->
                     label to {
                         actionsExpanded = false
                         onClick()
                     }
-                },
-                onFirstCrackEnd = {
-                    actionsExpanded = false
-                    onFirstCrackEnd()
-                },
-                onCharge = {
-                    actionsExpanded = false
-                    onCharge()
-                },
-                onSecondCrackStart = {
-                    actionsExpanded = false
-                    onSecondCrackStart()
                 },
                 onCustomEvent = {
                     actionsExpanded = false
@@ -329,13 +315,7 @@ private fun RoastQuickActions(
     modifier: Modifier,
     actionsExpanded: Boolean,
     onToggle: () -> Unit,
-    showFirstCrackEnd: Boolean,
-    showSecondCrack: Boolean,
-    showManualCharge: Boolean,
     nextAction: Pair<String, () -> Unit>?,
-    onCharge: () -> Unit,
-    onFirstCrackEnd: () -> Unit,
-    onSecondCrackStart: () -> Unit,
     onCustomEvent: () -> Unit,
     stopLabel: String,
     stopEnabled: Boolean,
@@ -348,74 +328,54 @@ private fun RoastQuickActions(
         shape = RoundedCornerShape(22.dp),
         tonalElevation = 6.dp,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact),
-        ) {
-            nextAction?.let { (label, onClick) ->
-                Button(
-                    onClick = onClick,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ArtisanTheme.colors.accent,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) { Text(label) }
-            } ?: Spacer(modifier = Modifier.weight(1f))
-
-            androidx.compose.material3.OutlinedButton(
-                onClick = onStop,
-                enabled = stopEnabled,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .semantics { contentDescription = stopLabel },
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Text(stopLabel)
-            }
-
-            Box {
-                IconButton(
-                    onClick = onToggle,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = moreActionsLabel },
-                ) {
-                    Text("⋮", color = ArtisanTheme.colors.textPrimary)
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp)) {
+            val stacked = maxWidth < 330.dp || LocalDensity.current.fontScale > 1.2f
+            if (stacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact)) {
+                    nextAction?.let { RoastNextAction(it, Modifier.fillMaxWidth()) }
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact)) {
+                        RoastStopAction(stopLabel, stopEnabled, onStop, Modifier.weight(1f))
+                        RoastMoreActions(actionsExpanded, onToggle, onCustomEvent, moreActionsLabel)
+                    }
                 }
-
-                DropdownMenu(
-                    expanded = actionsExpanded,
-                    onDismissRequest = onToggle,
-                ) {
-                    if (showManualCharge) {
-                        DropdownMenuItem(
-                            text = { Text("手動補記投豆") },
-                            onClick = onCharge,
-                        )
-                    }
-                    if (showFirstCrackEnd) {
-                        DropdownMenuItem(
-                            text = { Text("一爆結束") },
-                            onClick = onFirstCrackEnd,
-                        )
-                    }
-                    if (showSecondCrack) {
-                        DropdownMenuItem(
-                            text = { Text("二爆開始") },
-                            onClick = onSecondCrackStart,
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("其他事件") },
-                        onClick = onCustomEvent,
-                    )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.compact)) {
+                    nextAction?.let { RoastNextAction(it, Modifier.weight(1f)) }
+                        ?: Spacer(modifier = Modifier.weight(1f))
+                    RoastStopAction(stopLabel, stopEnabled, onStop)
+                    RoastMoreActions(actionsExpanded, onToggle, onCustomEvent, moreActionsLabel)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RoastNextAction(action: Pair<String, () -> Unit>, modifier: Modifier = Modifier) {
+    Button(onClick = action.second, modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(
+            containerColor = ArtisanTheme.colors.accent,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+        )) { Text(action.first) }
+}
+
+@Composable
+private fun RoastStopAction(label: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    androidx.compose.material3.OutlinedButton(onClick = onClick, enabled = enabled,
+        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = label },
+        shape = RoundedCornerShape(16.dp)) { Text(label) }
+}
+
+@Composable
+private fun RoastMoreActions(expanded: Boolean, onToggle: () -> Unit, onCustomEvent: () -> Unit, label: String) {
+    Box {
+        IconButton(onClick = onToggle, modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
+            Text("⋮", color = ArtisanTheme.colors.textPrimary)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = onToggle) {
+            DropdownMenuItem(text = { Text("其他事件") }, onClick = onCustomEvent)
         }
     }
 }
