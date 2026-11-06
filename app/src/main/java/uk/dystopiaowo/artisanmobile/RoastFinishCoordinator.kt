@@ -1,0 +1,103 @@
+package uk.dystopiaowo.artisanmobile
+
+import uk.dystopiaowo.artisanmobile.roast.RoastCompletionRetryState
+import uk.dystopiaowo.artisanmobile.roast.RoastEvent
+import uk.dystopiaowo.artisanmobile.roast.RoastEventStore
+import uk.dystopiaowo.artisanmobile.roast.RoastEventTemperatureSnapshot
+import uk.dystopiaowo.artisanmobile.roast.RoastEventTypes
+import uk.dystopiaowo.artisanmobile.roast.RoastJournalRepository
+import uk.dystopiaowo.artisanmobile.roast.RoastPersistedSession
+import uk.dystopiaowo.artisanmobile.roast.RoastSession
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
+
+internal sealed interface RoastFinishState {
+    data object Saving : RoastFinishState
+    data class Failed(val message: String) : RoastFinishState
+    data class Completed(val session: RoastPersistedSession) : RoastFinishState
+}
+
+/** Runs event creation and session transitions on the UI thread, and journal I/O in the background. */
+internal class RoastFinishCoordinator(
+    private val session: RoastSession,
+    private val events: RoastEventStore,
+    private val repository: RoastJournalRepository,
+    private val retryState: RoastCompletionRetryState,
+    private val executeInBackground: (() -> Unit) -> Unit,
+    private val executeOnMain: (() -> Unit) -> Unit,
+) {
+    fun finish(
+        timestampMillis: Long,
+        temperatureSnapshot: RoastEventTemperatureSnapshot?,
+        onEventsChanged: (List<RoastEvent>) -> Unit,
+        onStateChanged: (RoastFinishState) -> Unit,
+    ) {
+        val current = retryState.snapshotForAttempt(session.snapshot()) ?: return
+        val sessionId = current.sessionId ?: return
+
+        if (current.status == RoastSessionStatus.STOPPED) {
+            onStateChanged(RoastFinishState.Saving)
+            saveCompletion(sessionId, current, events.snapshot(), onStateChanged)
+            return
+        }
+
+        val drop = try {
+            events.snapshot().firstOrNull { it.type.id == RoastEventTypes.DROP.id }
+                ?: events.addEvent(current, RoastEventTypes.DROP, timestampMillis, temperatureSnapshot)
+        } catch (error: Exception) {
+            onStateChanged(RoastFinishState.Failed("無法記錄出豆：${error.message ?: "未知錯誤"}；請重試"))
+            return
+        }
+        onEventsChanged(events.snapshot())
+        onStateChanged(RoastFinishState.Saving)
+
+        executeInBackground {
+            val error = try {
+                val result = repository.upsertEvent(sessionId, drop)
+                if (result.saved) null else result.errorMessage
+            } catch (exception: Exception) {
+                exception.message ?: "未知錯誤"
+            }
+            executeOnMain {
+                if (error != null) {
+                    onStateChanged(RoastFinishState.Failed("出豆事件保存失敗：$error；請重試"))
+                } else {
+                    val stopped = session.stop()
+                    saveCompletion(sessionId, stopped, events.snapshot(), onStateChanged)
+                }
+            }
+        }
+    }
+
+    private fun saveCompletion(
+        sessionId: String,
+        stopped: RoastSessionSnapshot,
+        expectedEvents: List<RoastEvent>,
+        onStateChanged: (RoastFinishState) -> Unit,
+    ) {
+        executeInBackground {
+            var failure: String? = null
+            val reloaded = try {
+                val result = repository.finish(sessionId, stopped, expectedEvents)
+                if (!result.saved) {
+                    failure = result.errorMessage
+                    null
+                } else {
+                    repository.load(sessionId).also { if (it == null) failure = "無法重新讀取" }
+                }
+            } catch (error: Exception) {
+                failure = error.message ?: "未知錯誤"
+                null
+            }
+            executeOnMain {
+                if (reloaded == null) {
+                    retryState.markFailed(stopped)
+                    onStateChanged(RoastFinishState.Failed("完成保存失敗：${failure ?: "無法重新讀取"}；請重試保存"))
+                } else {
+                    retryState.markCompleted()
+                    onStateChanged(RoastFinishState.Completed(reloaded))
+                }
+            }
+        }
+    }
+}

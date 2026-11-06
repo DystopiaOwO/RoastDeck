@@ -133,6 +133,7 @@ fun RoastWorkspaceScreen(
     events: List<RoastEvent>,
     connectionState: MonitorConnectionUiState,
     chargeDetectionMessage: String,
+    persistenceNotice: String?,
     customEventName: String,
     onCustomEventNameChanged: (String) -> Unit,
     onBackToHome: () -> Unit,
@@ -194,6 +195,7 @@ fun RoastWorkspaceScreen(
             ) {
                 ArtisanPageHeader("烘焙工作區", onBackToHome, compact = true)
                 ArtisanStatus(connectionState.connectionLabel(), connectionState.statusKind())
+                persistenceNotice?.let { ArtisanStatus(it, ArtisanStatusKind.WARNING) }
                 ArtisanSurface(modifier = Modifier.fillMaxWidth(), raised = true) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val vertical = maxWidth < 280.dp || LocalDensity.current.fontScale > 1.2f

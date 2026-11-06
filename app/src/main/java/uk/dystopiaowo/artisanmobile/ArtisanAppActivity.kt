@@ -171,6 +171,7 @@ class ArtisanAppActivity : ComponentActivity() {
     private var customEventName by mutableStateOf("")
     private var recoveryNotice by mutableStateOf<String?>(null)
     private var persistenceNotice by mutableStateOf<String?>(null)
+    private var finishNotice by mutableStateOf<String?>(null)
     private var exportNotice by mutableStateOf<String?>(null)
     private var historySessions by mutableStateOf<List<RoastPersistedSession>>(emptyList())
     private var historyLoading by mutableStateOf(false)
@@ -178,6 +179,7 @@ class ArtisanAppActivity : ComponentActivity() {
     private var historyDetail by mutableStateOf<RoastPersistedSession?>(null)
     private var completedSession by mutableStateOf<RoastPersistedSession?>(null)
     private var chargeTemperatureDropDetector: ChargeTemperatureDropDetector? = null
+    private var finishInProgress by mutableStateOf(false)
 
     private var profileHydrationFailures: List<ProfileLoadFailure> = emptyList()
     private var profileHydrationFallbackFromId: String? = null
@@ -306,6 +308,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 events = eventsState,
                 connectionState = monitorState.connectionState,
                 chargeDetectionMessage = chargeDetectionMessage(),
+                persistenceNotice = finishNotice ?: persistenceNotice,
                 customEventName = customEventName,
                 onCustomEventNameChanged = { customEventName = it },
                 onBackToHome = { screen = ArtisanAppScreen.HOME },
@@ -315,8 +318,14 @@ class ArtisanAppActivity : ComponentActivity() {
                 onSecondCrackStart = { addRoastEvent(RoastEventTypes.SECOND_CRACK_START) },
                 onCustomEvent = ::addCustomRoastEvent,
                 onStop = ::finishRoast,
-                stopEnabled = completionRetryState.isPending || roastSessionState.status == RoastSessionStatus.RUNNING,
-                stopLabel = if (completionRetryState.isPending) "重試保存" else "出豆並結束",
+                stopEnabled = !finishInProgress &&
+                    (completionRetryState.isPending || roastSessionState.status == RoastSessionStatus.RUNNING),
+                stopLabel = when {
+                    finishInProgress -> "保存中"
+                    completionRetryState.isPending -> "重試保存"
+                    finishNotice != null -> "重試出豆"
+                    else -> "出豆並結束"
+                },
             )
 
             ArtisanAppScreen.ROAST_COMPLETE -> completedSession?.let { session ->
@@ -494,6 +503,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 completionRetryState.markCompleted()
                 recoveryNotice = null
                 persistenceNotice = null
+                finishNotice = null
                 customEventName = ""
                 monitorState = monitorState.copy(profileName = profile.displayName)
                 screen = ArtisanAppScreen.ROAST_WORKSPACE
@@ -502,38 +512,47 @@ class ArtisanAppActivity : ComponentActivity() {
     }
 
     private fun finishRoast() {
-        val current = roastSession.snapshot()
-        if (
-            current.status == RoastSessionStatus.RUNNING &&
-            eventsState.none { it.type.id == RoastEventTypes.DROP.id }
-        ) {
-            addRoastEvent(RoastEventTypes.DROP, timestampMillis = System.currentTimeMillis())
-        }
-        chargeTemperatureDropDetector = null
-        val stopped = completionRetryState.snapshotForAttempt(current)?.let { candidate ->
-            if (candidate.status == RoastSessionStatus.RUNNING) roastSession.stop() else candidate
-        } ?: return
-        val sessionId = stopped.sessionId ?: return
-        persistenceNotice = "正在完成本機烘焙紀錄…"
-        backgroundExecutor.execute {
-            val result = journalRepository.finish(sessionId, stopped, eventsState)
-            val reloaded = if (result.saved) journalRepository.load(sessionId) else null
-            runOnUiThread {
-                if (!result.saved || reloaded == null) {
-                    completionRetryState.markFailed(stopped)
-                    persistenceNotice = "完成保存失敗：${result.errorMessage ?: "無法重新讀取"}；請重試保存"
-                    screen = ArtisanAppScreen.ROAST_WORKSPACE
-                    return@runOnUiThread
+        if (finishInProgress) return
+        val coordinator = RoastFinishCoordinator(
+            session = roastSession,
+            events = eventStore,
+            repository = journalRepository,
+            retryState = completionRetryState,
+            executeInBackground = { task -> backgroundExecutor.execute(task) },
+            executeOnMain = { task -> runOnUiThread(task) },
+        )
+        coordinator.finish(
+            timestampMillis = System.currentTimeMillis(),
+            temperatureSnapshot = latestTemperatureSnapshot(),
+            onEventsChanged = { eventsState = it },
+            onStateChanged = { state ->
+                when (state) {
+                    RoastFinishState.Saving -> {
+                        finishInProgress = true
+                        finishNotice = "正在完成本機烘焙紀錄…"
+                    }
+                    is RoastFinishState.Failed -> {
+                        finishInProgress = false
+                        if (roastSession.snapshot().status == RoastSessionStatus.STOPPED) {
+                            chargeTemperatureDropDetector = null
+                        }
+                        finishNotice = state.message
+                        screen = ArtisanAppScreen.ROAST_WORKSPACE
+                    }
+                    is RoastFinishState.Completed -> {
+                        finishInProgress = false
+                        chargeTemperatureDropDetector = null
+                        completedSession = state.session
+                        activeSessionContext = state.session
+                        runningProfileSnapshot = null
+                        persistenceNotice = null
+                        finishNotice = null
+                        recoveryNotice = null
+                        screen = ArtisanAppScreen.ROAST_COMPLETE
+                    }
                 }
-                completionRetryState.markCompleted()
-                completedSession = reloaded
-                activeSessionContext = reloaded
-                runningProfileSnapshot = null
-                persistenceNotice = null
-                recoveryNotice = null
-                screen = ArtisanAppScreen.ROAST_COMPLETE
             }
-        }
+        )
     }
 
     private fun bindRoastSessionObserver() {
