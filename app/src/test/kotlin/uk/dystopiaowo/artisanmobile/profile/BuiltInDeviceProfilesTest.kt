@@ -8,8 +8,9 @@ import org.junit.Test
 class BuiltInDeviceProfilesTest {
     @Test
     fun bondedOlomoNamesWithHyphensOrUnderscoresAreVisible() {
-        val recordedDeviceName = syntheticReplayLines()
-            .first { it.startsWith("# device_name=") }.substringAfter('=')
+        val alog = alogFixtureText()
+        val recordedDeviceName = pythonStringField(alog, "device_name")
+        assertEquals("73949ba1-ae50-4c31-9a8f-8cbf5cb66046", pythonStringField(alog, "roastUUID"))
         assertEquals("OLOMO-1519016", recordedDeviceName)
 
         listOf(recordedDeviceName, "OLOMO-1520008", "OLOMO_1500000").forEach { name ->
@@ -25,30 +26,35 @@ class BuiltInDeviceProfilesTest {
     }
 
     @Test
-    fun syntheticReplayFixturePreservesTheReportedScenario() {
-        val lines = syntheticReplayLines()
-        assertTrue(lines.first().contains("SYNTHETIC REPLAY"))
-        assertTrue(lines.contains("# channel_1=BT"))
-        assertTrue(lines.contains("# channel_2=ET"))
+    fun realAlogFixturePreservesTheRoastGapEventsAndDrop() {
+        val alog = alogFixtureText()
+        val timeValues = pythonFloatList(alog, "timex")
+        val channelOne = pythonFloatList(alog, "temp1")
+        val channelTwo = pythonFloatList(alog, "temp2")
+        assertEquals(timeValues.size, channelOne.size)
+        assertEquals(timeValues.size, channelTwo.size)
+        assertTrue(timeValues.zipWithNext().maxOf { (before, after) -> after - before } in 120.0..150.0)
+        assertTrue(channelOne.last() < channelOne[channelOne.lastIndex - 1] - 10.0)
+        assertTrue(channelTwo.last() < channelTwo[channelTwo.lastIndex - 1] - 10.0)
 
-        val rows = lines.filterNot { it.startsWith("#") }.drop(1).map { it.split(',') }
-        val samples = rows.filter { it[0] == "sample" }
-        val times = samples.map { it[1].toInt() }
-        assertEquals(183, times.last { it <= 183 })
-        assertEquals(311, times.first { it > 183 })
-        assertTrue(times.zipWithNext().all { (before, after) ->
-            (before == 183 && after == 311) || after - before in 1..3
-        })
-
-        val events = rows.filter { it[0] == "event" }
-        assertEquals(setOf("charge", "dry_end", "first_crack_start", "drop"), events.map { it[4] }.toSet())
-        assertEquals("536", events.single { it[4] == "drop" }[1])
-        val beforeDrop = samples.single { it[1] == "533" }[2].toDouble()
-        val atDrop = samples.single { it[1] == "536" }[2].toDouble()
-        assertTrue(atDrop < beforeDrop - 10.0)
+        listOf("charge", "dry_end", "first_crack_start", "drop").forEach { eventType ->
+            assertTrue("Expected $eventType in the real .alog", alog.contains("'type_id': '$eventType'"))
+        }
+        assertTrue("The fixture must not publish a device MAC", alog.contains("'device_address': None"))
     }
 
-    private fun syntheticReplayLines(): List<String> = checkNotNull(
-        javaClass.getResourceAsStream("/fixtures/olomo-2026-11-06-synthetic-replay.csv"),
-    ).bufferedReader(Charsets.UTF_8).use { it.readLines() }
+    private fun alogFixtureText(): String = checkNotNull(
+        javaClass.getResourceAsStream("/fixtures/2026-11-06-olomo-73949ba1.alog"),
+    ).bufferedReader(Charsets.UTF_8).use { it.readText() }
+
+    private fun pythonStringField(content: String, key: String): String = checkNotNull(
+        Regex("'${Regex.escape(key)}'\\s*:\\s*'([^']*)'").find(content),
+    ) { "Missing .alog string field '$key'" }.groupValues[1]
+
+    private fun pythonFloatList(content: String, key: String): List<Double> {
+        val field = checkNotNull(
+            Regex("'${Regex.escape(key)}'\\s*:\\s*\\[([^]]*)]").find(content),
+        ) { "Missing .alog list field '$key'" }.groupValues[1]
+        return field.split(',').map(String::trim).filter(String::isNotEmpty).map(String::toDouble)
+    }
 }
