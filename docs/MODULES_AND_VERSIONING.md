@@ -55,3 +55,5 @@ Use the pinned submodule checkout for CI and reproducible builds. Maven publicat
 5. Merge the Artisan module PR first, then the CoffeeRoastAI PR that pins its merged commit. Keep the two commits/PRs independently reviewable.
 
 `artisan-android` is available for future device integration, but this dependency does not freeze OLOMO protocol behavior. ART-8 remains the hardware/protocol gate; ART-30 owns production OLOMO source integration.
+
+共用邊界的現況盤點（只文件、不改行為）見 [`SHARED_CODE_INVENTORY.md`](SHARED_CODE_INVENTORY.md)。
