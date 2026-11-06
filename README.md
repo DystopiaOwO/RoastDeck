@@ -23,7 +23,7 @@ App 維護一個目前啟用的 `activeProfile`：
 → 若該 Profile 無效或不存在，再 fallback 到 OLOMO
 ```
 
-目前設備頁列出手機所有已配對裝置，不依名稱篩選；啟用的 Profile 決定連線使用的 Transport 與通道設定。首次使用時，先在 Android 藍牙設定中配對，再回 App 選取設備。
+目前設備頁依啟用的 Profile 篩選已配對裝置；內建 OLOMO 的名稱前綴為 `OLOMO`，其他 Profile 使用各自的 matcher。首次使用時，先在 Android 藍牙設定中配對，再回 App 選取設備。
 
 ## 可重用 modules
 
@@ -146,7 +146,7 @@ ART-50 開發分支的操作流程：
 | 項目 | 設定 |
 | --- | --- |
 | Role | 內建 factory default Profile |
-| 裝置選擇 | 顯示所有已配對裝置，不以名稱篩選 |
+| Device matcher | 名稱 prefix `OLOMO`（涵蓋 `OLOMO_` 和 `OLOMO-`） |
 | Wireless | Bluetooth，Windows 配對後建立 COM Port |
 | Pairing PIN | `1234` |
 | Transport | Bluetooth Classic / SPP（待 Android 實機最終確認） |
