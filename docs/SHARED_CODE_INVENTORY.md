@@ -99,14 +99,14 @@ PR #24（open，`codex/art-50` → `codex/art-8`，疊在 #22 上）碰到：
 
 ## Pin
 
-Coffee 這一顆 HEAD 上有兩個不同的 SHA。這一張 PR 不改 pin。
+Coffee `main` HEAD 是 `edae4d1288a49fd8175b3ea2f756b683e31cf604`。這一顆上面有兩個不同的 SHA。這組不一致就是 Coffee #60 要修的。artisan 這張 PR 不改 pin，也不改 Coffee。
 
 | 記錄位置 | SHA | Artisan 歷史上的 commit 主旨 |
 | --- | --- | --- |
 | gitlink `android-app/external/artisan-mobile`（`.gitmodules` 的 path；`git ls-tree` mode `160000`） | `1693ce5a89c3c4a4b57ecea50dce591089b4f431` | `build: align reusable modules with CoffeeRoastAI toolchain (ART-30)` |
-| `android-app/ARTISAN_MODULES.md` 與 `.github/workflows/android-ci.yml` 的 checkout `ref` | `b342245f30b878a232ea64fa69b5c5ad2a5fd69f` | `ART-29: Extract reusable Artisan modules` |
+| `android-app/ARTISAN_MODULES.md` 與 Android CI `.github/workflows/android-ci.yml` 的 checkout `ref` | `b342245f30b878a232ea64fa69b5c5ad2a5fd69f` | `ART-29: Extract reusable Artisan modules` |
 
-摘錄寫明：文件把 gitlink 稱為權威 pin，但 CI workflow 的 `ref` 是文件裡的 SHA，不是 gitlink。`git submodule status` 同一 gitlink，前綴 `-`，工作目錄沒有檔案。因此沒有用 pin 住的 tree 核對 class 屬於哪一個 artifact。
+摘錄寫明：文件把 gitlink 稱為權威 pin，但 CI workflow 的 `ref` 是文件裡的 SHA，不是 gitlink。`git submodule status` 同一 gitlink，前綴 `-`，工作目錄沒有檔案。因此沒有用 pin 住的 tree 核對 class 屬於哪一個 artifact。對齊這兩個 SHA 留給 Coffee #60。
 
 座標兩邊都寫 `0.1.0`：`:core:roast` 以 `api` 依賴 `uk.dystopiaowo.artisan:artisan-core:0.1.0`；`:app` 以 `implementation` 依賴 `uk.dystopiaowo.artisan:artisan-android:0.1.0`。import 套件名是 `uk.dystopiaowo.artisanmobile.*`。
 
@@ -120,7 +120,7 @@ Coffee 這一顆 HEAD 上有兩個不同的 SHA。這一張 PR 不改 pin。
 2. scale `0.1`。`README.md` 的表寫「實機驗證」。`docs/devices/OLOMO.md`、`docs/OLOMO_PROTOCOL.md`、`AGENTS.md` 仍把它放在 Protocol Freeze 前待確認。Artisan `BuiltInDeviceProfiles` 與 Coffee `OLOMO_PROFILE` 都寫 `0.1`。
 3. SPP UUID。`docs/devices/OLOMO.md` 與 `docs/OLOMO_PROTOCOL.md` 都寫 v0.1 先試標準 UUID `00001101-0000-1000-8000-00805F9B34FB`，失敗不要猜別的 UUID。Artisan 與 Coffee 的 profile 都寫了這個值。文件狀態是待 Android 實機確認。
 4. 消費範圍。`docs/MODULES_AND_VERSIONING.md` 寫 Coffee 消費 `artisan-core`，並且不 import Artisan UI 或 OLOMO implementation。Coffee `ARTISAN_MODULES.md` 也把範圍寫成 `artisan-core` 與 `core:roast`。tree 裡 `:app` 另外直接依賴 `artisan-android`，並在 `OLOMO_PROFILE` 自填 OLOMO 常數。摘錄沒有列出對 Artisan `BuiltInDeviceProfiles` 的 import。
-5. Pin。上一節的 gitlink 與文件／CI SHA 不是同一個值。`MODULES_AND_VERSIONING.md` 要求 gitlink 與座標一起升級；這張 PR 不動 Coffee 的記錄。
+5. Pin。gitlink `1693ce5a89c3c4a4b57ecea50dce591089b4f431`（`android-app/external/artisan-mobile`）與 `android-app/ARTISAN_MODULES.md`、Android CI 所寫的 `b342245f30b878a232ea64fa69b5c5ad2a5fd69f` 不是同一個值。這是 Coffee #60 要修的。`MODULES_AND_VERSIONING.md` 要求 gitlink 與座標一起升級；這張 PR 不動 pin。
 6. 文件落後於 `main`，與此盤點的分類無關，也不在這裡改：`README.md`「目前狀態」仍寫 ART-1～ART-6；`docs/ROADMAP.md` 把 Artisan 匯出放在 v0.3 方向，而 `docs/ALOG_EXPORT.md` 與 exporter 已在 ART-20。`README.md` 同時在 PR #24 的 diff 裡。
 
 ## 尚未實機確認
