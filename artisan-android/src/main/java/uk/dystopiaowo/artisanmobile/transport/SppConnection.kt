@@ -124,11 +124,12 @@ class BluetoothClassicSppTransport @JvmOverloads constructor(
         }
     }
 
-    fun disconnect() {
+    @JvmOverloads
+    fun disconnect(reason: String? = null) {
         val oldSocket = synchronized(lock) {
             val previous = socket
             socket = null
-            currentSnapshot = SppConnectionSnapshot(SppConnectionState.DISCONNECTED)
+            currentSnapshot = SppConnectionSnapshot(SppConnectionState.DISCONNECTED, reason)
             previous
         }
         closeQuietly(oldSocket)

@@ -12,22 +12,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
-import androidx.lifecycle.ViewModelProvider
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.Executors
 import uk.dystopiaowo.artisanmobile.domain.BluetoothDeviceInfo
 import uk.dystopiaowo.artisanmobile.driver.ChannelReading
-import uk.dystopiaowo.artisanmobile.driver.ModbusDeviceRepository
-import uk.dystopiaowo.artisanmobile.driver.ModbusPollingSession
 import uk.dystopiaowo.artisanmobile.driver.ModbusSample
-import uk.dystopiaowo.artisanmobile.driver.ModbusSampleListener
 import uk.dystopiaowo.artisanmobile.export.ArtisanAlogDocument
 import uk.dystopiaowo.artisanmobile.export.ArtisanAlogExporter
-import uk.dystopiaowo.artisanmobile.persistence.SQLiteRoastJournalRepository
 import uk.dystopiaowo.artisanmobile.profile.ActiveProfileManager
 import uk.dystopiaowo.artisanmobile.profile.ChannelProfile
 import uk.dystopiaowo.artisanmobile.profile.ChannelSemanticStore
@@ -44,7 +38,7 @@ import uk.dystopiaowo.artisanmobile.profile.ImportedDeviceProfile
 import uk.dystopiaowo.artisanmobile.profile.LocalDeviceProfileImporter
 import uk.dystopiaowo.artisanmobile.profile.ProfileLoadFailure
 import uk.dystopiaowo.artisanmobile.profile.SharedPreferencesActiveProfileIdStore
-import uk.dystopiaowo.artisanmobile.roast.RoastChannelReading
+import uk.dystopiaowo.artisanmobile.recording.RoastRuntime
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole
 import uk.dystopiaowo.artisanmobile.roast.RoastDeviceSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastEvent
@@ -58,8 +52,6 @@ import uk.dystopiaowo.artisanmobile.roast.RoastPersistedSession
 import uk.dystopiaowo.artisanmobile.roast.RoastProfileMetadata
 import uk.dystopiaowo.artisanmobile.roast.RoastRateOfRiseCalculator
 import uk.dystopiaowo.artisanmobile.roast.RoastRateOfRiseSeries
-import uk.dystopiaowo.artisanmobile.roast.RoastSample
-import uk.dystopiaowo.artisanmobile.roast.RoastSampleDebugSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastSession
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionChannelSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionObserver
@@ -67,10 +59,8 @@ import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 import uk.dystopiaowo.artisanmobile.transport.AndroidBluetoothDeviceRepository
 import uk.dystopiaowo.artisanmobile.transport.BluetoothAccessException
-import uk.dystopiaowo.artisanmobile.transport.BluetoothClassicSppTransport
 import uk.dystopiaowo.artisanmobile.transport.BluetoothDeviceRepository
 import uk.dystopiaowo.artisanmobile.transport.BluetoothPermissionController
-import uk.dystopiaowo.artisanmobile.transport.BluetoothSppTransportRegistry
 import uk.dystopiaowo.artisanmobile.transport.SelectedDeviceAddressState
 import uk.dystopiaowo.artisanmobile.transport.SppConnectionSnapshot
 import uk.dystopiaowo.artisanmobile.transport.SppConnectionState
@@ -94,7 +84,6 @@ import uk.dystopiaowo.artisanmobile.ui.profile.ProfileOptionUiState
 import uk.dystopiaowo.artisanmobile.ui.profile.ProfileScreen
 import uk.dystopiaowo.artisanmobile.ui.profile.ProfileUiState
 import uk.dystopiaowo.artisanmobile.ui.roast.RoastChartChannelDefinition
-import uk.dystopiaowo.artisanmobile.ui.roast.RoastSessionViewModel
 import uk.dystopiaowo.artisanmobile.ui.theme.ArtisanTheme
 import uk.dystopiaowo.artisanmobile.ui.theme.SharedPreferencesThemeModeStore
 import uk.dystopiaowo.artisanmobile.ui.theme.ThemeMode
@@ -146,7 +135,8 @@ class ArtisanAppActivity : ComponentActivity() {
         pendingExport = null
     }
 
-    private val backgroundExecutor = Executors.newSingleThreadExecutor()
+    private val runtime by lazy { RoastRuntime.get(applicationContext) }
+    private val backgroundExecutor get() = runtime.executor
 
     private lateinit var permissionController: BluetoothPermissionController
     private lateinit var deviceRepository: BluetoothDeviceRepository
@@ -157,7 +147,6 @@ class ArtisanAppActivity : ComponentActivity() {
     private lateinit var channelSemanticStore: ChannelSemanticStore
     private lateinit var themeModeController: ThemeModeController
     private lateinit var journalRepository: RoastJournalRepository
-    private lateinit var roastSessionViewModel: RoastSessionViewModel
 
     private var screen by mutableStateOf(ArtisanAppScreen.HOME)
     private var monitorState by mutableStateOf(MonitorUiState(profileName = ""))
@@ -178,15 +167,19 @@ class ArtisanAppActivity : ComponentActivity() {
 
     private var profileHydrationFailures: List<ProfileLoadFailure> = emptyList()
     private var profileHydrationFallbackFromId: String? = null
-    private var activeSessionContext: RoastPersistedSession? = null
-    private var runningProfileSnapshot: DeviceProfile? = null
-    private var eventStore = RoastEventStore()
+    private var activeSessionContext: RoastPersistedSession?
+        get() = runtime.activeSessionContext
+        set(value) { runtime.activeSessionContext = value }
+    private var runningProfileSnapshot: DeviceProfile?
+        get() = runtime.runningProfile
+        set(value) { runtime.runningProfile = value }
+    private var eventStore: RoastEventStore
+        get() = runtime.eventStore
+        set(value) { runtime.eventStore = value }
     private var removeRoastSessionObserver: AutoCloseable? = null
-    private var activeTransport: BluetoothClassicSppTransport? = null
-    private var removeTransportListener: (() -> Unit)? = null
+    private var removeRuntimeListener: (() -> Unit)? = null
     private var selectedDeviceAddress: String? = null
     private var selectedDevice: BluetoothDeviceInfo? = null
-    private var pollingSession: ModbusPollingSession? = null
     private var pendingExport: ArtisanAlogDocument? = null
     private val completionRetryState = RoastCompletionRetryState()
 
@@ -206,10 +199,10 @@ class ArtisanAppActivity : ComponentActivity() {
             ?: ArtisanAppScreen.HOME
         prepBeanName = savedInstanceState?.getString(KEY_PREP_BEAN_NAME).orEmpty()
         customEventName = savedInstanceState?.getString(KEY_CUSTOM_EVENT_NAME).orEmpty()
-        roastSessionViewModel = ViewModelProvider(this)[RoastSessionViewModel::class.java]
         bindRoastSessionObserver()
 
-        selectedDeviceAddress = SelectedDeviceAddressState.restore(
+        selectedDevice = runtime.device
+        selectedDeviceAddress = runtime.device?.address ?: SelectedDeviceAddressState.restore(
             savedInstanceState?.getString(KEY_SELECTED_DEVICE_ADDRESS),
         )
         permissionController = BluetoothPermissionController(this)
@@ -229,7 +222,7 @@ class ArtisanAppActivity : ComponentActivity() {
         channelSemanticStore = ChannelSemanticStore(this)
         themeModeController = ThemeModeController(SharedPreferencesThemeModeStore(this))
         deviceRepository = AndroidBluetoothDeviceRepository(this, permissionController)
-        journalRepository = SQLiteRoastJournalRepository(this)
+        journalRepository = runtime.journal
 
         monitorState = MonitorUiState(
             profileName = activeProfile.displayName,
@@ -241,6 +234,14 @@ class ArtisanAppActivity : ComponentActivity() {
             notice = hydration.fallbackFromProfileId?.let(::profileFallbackNotice),
             noticeKind = if (hydration.fallbackFromProfileId != null) ArtisanStatusKind.WARNING else ArtisanStatusKind.INFO,
         )
+
+        removeRuntimeListener = runtime.addListener(object : RoastRuntime.Listener {
+            override fun onSessionReplaced() = bindRoastSessionObserver()
+            override fun onConnection(snapshot: SppConnectionSnapshot) = renderConnectionState(snapshot)
+            override fun onSample(sample: ModbusSample, device: BluetoothDeviceInfo) = renderSample(sample, device)
+            override fun onEvents(events: List<RoastEvent>) { eventsState = events }
+            override fun onError(message: String) { persistenceNotice = message }
+        })
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = navigateBack()
@@ -379,7 +380,10 @@ class ArtisanAppActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::permissionController.isInitialized) renderPermissionState()
+        if (::permissionController.isInitialized) {
+            renderPermissionState()
+            resumeRecordingIfNeeded()
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -391,13 +395,13 @@ class ArtisanAppActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        stopPolling()
-        removeTransportListener?.invoke()
-        removeTransportListener = null
+        removeRuntimeListener?.invoke()
+        removeRuntimeListener = null
         removeRoastSessionObserver?.close()
         removeRoastSessionObserver = null
-        if (isFinishing) activeTransport?.disconnect()
-        backgroundExecutor.shutdownNow()
+        if (isFinishing && !runtime.startInProgress && roastSession.snapshot().status != RoastSessionStatus.RUNNING) {
+            runtime.resetDevice()
+        }
         super.onDestroy()
     }
 
@@ -439,6 +443,7 @@ class ArtisanAppActivity : ComponentActivity() {
     }
 
     private fun beginRoast() {
+        if (runtime.startInProgress) return
         val beanName = prepBeanName.trim()
         if (beanName.isBlank()) {
             persistenceNotice = "請輸入豆子名稱"
@@ -448,6 +453,12 @@ class ArtisanAppActivity : ComponentActivity() {
             screen = ArtisanAppScreen.ROAST_WORKSPACE
             return
         }
+        if (permissionController.missingRuntimePermissions().isNotEmpty()) {
+            persistenceNotice = "需要 Bluetooth 權限才能在背景記錄烘焙"
+            requestBluetoothPermissions()
+            return
+        }
+        runtime.startInProgress = true
 
         val profile = activeProfile
         val sessionId = UUID.randomUUID().toString()
@@ -469,28 +480,46 @@ class ArtisanAppActivity : ComponentActivity() {
             profileSnapshotJson = DeviceProfileSnapshotJson.encode(profile),
             channels = channels,
         )
-        persistenceNotice = "正在建立本機烘焙紀錄…"
-        backgroundExecutor.execute {
-            val result = journalRepository.begin(persisted)
-            runOnUiThread {
-                if (!result.saved) {
-                    persistenceNotice = "無法建立本機烘焙紀錄：${result.errorMessage}"
-                    return@runOnUiThread
+        persistenceNotice = "正在啟動背景烘焙紀錄…"
+        runtime.ensureForeground { error ->
+            if (error != null) {
+                runtime.startInProgress = false
+                persistenceNotice = "無法啟動背景烘焙紀錄：$error"
+            } else {
+                backgroundExecutor.execute {
+                    val result = journalRepository.begin(persisted)
+                    runOnUiThread {
+                        if (!result.saved) {
+                            runtime.startInProgress = false
+                            runtime.stopForeground()
+                            persistenceNotice = "無法建立本機烘焙紀錄：${result.errorMessage}"
+                            return@runOnUiThread
+                        }
+                        val existing = roastSession.snapshot()
+                        if (existing.status != RoastSessionStatus.RUNNING) {
+                            runtime.newSession().restore(candidate)
+                            eventStore = RoastEventStore()
+                            eventsState = emptyList()
+                        } else if (existing.sessionId != sessionId) {
+                            runtime.startInProgress = false
+                            persistenceNotice = "偵測到另一筆未完成烘焙"
+                            return@runOnUiThread
+                        }
+                        activeSessionContext = persisted
+                        runningProfileSnapshot = profile
+                        if (!runtime.hasActiveRecording) {
+                            runtime.beginRecording(persisted, profile, dryEndTemperature(profile))
+                        }
+                        runtime.startInProgress = false
+                        completedSession = null
+                        completionRetryState.markCompleted()
+                        recoveryNotice = null
+                        persistenceNotice = null
+                        customEventName = ""
+                        monitorState = monitorState.copy(profileName = profile.displayName)
+                        screen = ArtisanAppScreen.ROAST_WORKSPACE
+                    }
                 }
-                val session = roastSessionViewModel.newSession()
-                session.restore(candidate)
-                bindRoastSessionObserver()
-                eventStore = RoastEventStore()
-                eventsState = emptyList()
-                activeSessionContext = persisted
-                runningProfileSnapshot = profile
-                completedSession = null
-                completionRetryState.markCompleted()
-                recoveryNotice = null
-                persistenceNotice = null
-                customEventName = ""
-                monitorState = monitorState.copy(profileName = profile.displayName)
-                screen = ArtisanAppScreen.ROAST_WORKSPACE
             }
         }
     }
@@ -501,9 +530,11 @@ class ArtisanAppActivity : ComponentActivity() {
             if (candidate.status == RoastSessionStatus.RUNNING) roastSession.stop() else candidate
         } ?: return
         val sessionId = stopped.sessionId ?: return
+        val expectedEvents = eventStore.snapshot()
+        runtime.finishRecording()
         persistenceNotice = "正在完成本機烘焙紀錄…"
         backgroundExecutor.execute {
-            val result = journalRepository.finish(sessionId, stopped, eventsState)
+            val result = journalRepository.finish(sessionId, stopped, expectedEvents)
             val reloaded = if (result.saved) journalRepository.load(sessionId) else null
             runOnUiThread {
                 if (!result.saved || reloaded == null) {
@@ -532,6 +563,13 @@ class ArtisanAppActivity : ComponentActivity() {
     }
 
     private fun restoreRunningSession() {
+        if (roastSession.snapshot().status == RoastSessionStatus.RUNNING && activeSessionContext != null) {
+            eventsState = eventStore.snapshot()
+            selectedDevice = runtime.device
+            selectedDeviceAddress = runtime.device?.address ?: activeSessionContext?.device?.address
+            resumeRecordingIfNeeded()
+            return
+        }
         backgroundExecutor.execute {
             val persisted = runCatching { journalRepository.loadRunning() }.getOrNull() ?: return@execute
             val persistedProfile = runCatching { DeviceProfileJsonCodec.parse(persisted.profileSnapshotJson) }.getOrNull()
@@ -544,8 +582,8 @@ class ArtisanAppActivity : ComponentActivity() {
                     persistenceNotice = "偵測到另一筆未完成烘焙：${persisted.beanName}"
                     return@runOnUiThread
                 }
-                eventStore = RoastEventStore().also { it.restore(persisted.events) }
-                eventsState = persisted.events
+                if (wasIdle) eventStore = RoastEventStore().also { it.restore(persisted.events) }
+                eventsState = eventStore.snapshot()
                 completionRetryState.markCompleted()
                 activeSessionContext = persisted
                 runningProfileSnapshot = persistedProfile
@@ -558,6 +596,24 @@ class ArtisanAppActivity : ComponentActivity() {
                     )
                 }
                 refreshDevices()
+                resumeRecordingIfNeeded()
+            }
+        }
+    }
+
+    private fun resumeRecordingIfNeeded() {
+        if (roastSession.snapshot().status != RoastSessionStatus.RUNNING || runtime.hasActiveRecording) return
+        val persisted = activeSessionContext ?: return
+        val profile = runningProfileSnapshot ?: return
+        if (permissionController.missingRuntimePermissions().isNotEmpty()) {
+            persistenceNotice = "需要 Bluetooth 權限才能繼續背景烘焙紀錄"
+            return
+        }
+        runtime.ensureForeground { error ->
+            if (error != null) {
+                persistenceNotice = "無法恢復背景烘焙紀錄：$error"
+            } else if (roastSession.snapshot().status == RoastSessionStatus.RUNNING && !runtime.hasActiveRecording) {
+                runtime.beginRecording(persisted, profile, dryEndTemperature(profile))
             }
         }
     }
@@ -567,23 +623,8 @@ class ArtisanAppActivity : ComponentActivity() {
         note: String? = null,
         timestampMillis: Long = System.currentTimeMillis(),
     ) {
-        if (roastSessionState.status != RoastSessionStatus.RUNNING) return
         try {
-            val event = eventStore.addEvent(
-                session = roastSessionState,
-                type = type,
-                timestampMillis = timestampMillis,
-                temperatureSnapshot = latestTemperatureSnapshot(),
-                note = note,
-            )
-            eventsState = eventStore.snapshot()
-            val sessionId = requireNotNull(roastSessionState.sessionId)
-            backgroundExecutor.execute {
-                val result = journalRepository.upsertEvent(sessionId, event)
-                if (!result.saved) {
-                    runOnUiThread { persistenceNotice = "事件已記錄，但本機保存失敗：${result.errorMessage}" }
-                }
-            }
+            runtime.addEvent(type, note, timestampMillis)
         } catch (error: Exception) {
             persistenceNotice = "無法加入事件：${error.message}"
         }
@@ -594,14 +635,6 @@ class ArtisanAppActivity : ComponentActivity() {
         if (label.isBlank()) return
         addRoastEvent(RoastEventTypes.custom(UUID.randomUUID().toString(), label), note = label)
         customEventName = ""
-    }
-
-    private fun latestTemperatureSnapshot(): RoastEventTemperatureSnapshot? {
-        val values = roastSessionState.latestSample?.readings
-            ?.filter { it.error == null && it.value != null }
-            ?.associate { it.channelId to requireNotNull(it.value) }
-            .orEmpty()
-        return values.takeIf { it.isNotEmpty() }?.let(::RoastEventTemperatureSnapshot)
     }
 
     private fun loadHistory() {
@@ -776,11 +809,7 @@ class ArtisanAppActivity : ComponentActivity() {
     }
 
     private fun resetDeviceSession() {
-        stopPolling()
-        removeTransportListener?.invoke()
-        removeTransportListener = null
-        activeTransport?.disconnect()
-        activeTransport = null
+        runtime.resetDevice()
         selectedDevice = null
         selectedDeviceAddress = null
         debugState = MonitorDebugUiState()
@@ -806,6 +835,7 @@ class ArtisanAppActivity : ComponentActivity() {
 
     private fun updateDryEndTemperature(value: String) {
         profileState = profileState.copy(dryEndTemperatureC = value)
+        runtime.dryEndTemperature = value.toDoubleOrNull()
         roastPreferences.edit()
             .putString(dryEndTemperatureKey(activeProfile.id), value.trim())
             .apply()
@@ -813,6 +843,9 @@ class ArtisanAppActivity : ComponentActivity() {
 
     private fun dryEndTemperatureKey(profileId: String): String =
         "dryEndTemperatureC:$profileId"
+
+    private fun dryEndTemperature(profile: DeviceProfile): Double? =
+        roastPreferences.getString(dryEndTemperatureKey(profile.id), "")?.toDoubleOrNull()
 
     private fun profileFallbackNotice(profileId: String): String =
         "原設定檔「$profileId」不存在或失效，已改用內建 OLOMO"
@@ -844,7 +877,7 @@ class ArtisanAppActivity : ComponentActivity() {
             monitorState = monitorState.copy(permissionMessage = "", canRequestBluetoothPermission = false)
             refreshDevices()
         } else {
-            stopPolling()
+            runtime.disconnect()
             monitorState = monitorState.copy(
                 pairedDevices = emptyList(),
                 permissionMessage = "需要 Android Bluetooth 權限才能列出已配對裝置",
@@ -889,24 +922,23 @@ class ArtisanAppActivity : ComponentActivity() {
     private fun connectDevice(device: BluetoothDeviceInfo) {
         selectedDeviceAddress = device.address
         bindTransport(device)
-        activeTransport?.connect()
+        runtime.connect()
     }
 
     private fun disconnectDevice(device: BluetoothDeviceInfo) {
         selectedDeviceAddress = device.address
         bindTransport(device)
-        activeTransport?.disconnect()
+        runtime.disconnect()
     }
 
     private fun reconnectDevice(device: BluetoothDeviceInfo) {
         selectedDeviceAddress = device.address
         bindTransport(device)
-        activeTransport?.reconnect()
+        runtime.reconnect()
     }
 
     private fun bindTransport(device: BluetoothDeviceInfo) {
         val profile = effectiveProfile()
-        val transport = BluetoothSppTransportRegistry.getOrCreate(this, profile, device)
         selectedDevice = device
         selectedDeviceAddress = device.address
         monitorState = monitorState.copy(
@@ -915,16 +947,7 @@ class ArtisanAppActivity : ComponentActivity() {
             selectedDeviceAddress = device.address,
         )
         debugState = debugState.copy(mac = device.address)
-        if (activeTransport === transport) {
-            renderConnectionState(transport.snapshot())
-            return
-        }
-        stopPolling()
-        removeTransportListener?.invoke()
-        activeTransport = transport
-        removeTransportListener = transport.addStateListener { snapshot ->
-            runOnUiThread { renderConnectionState(snapshot) }
-        }
+        runtime.bindDevice(profile, device)
     }
 
     private fun renderConnectionState(snapshot: SppConnectionSnapshot) {
@@ -935,29 +958,6 @@ class ArtisanAppActivity : ComponentActivity() {
             SppConnectionState.ERROR -> MonitorConnectionUiState.ERROR
         }
         monitorState = monitorState.copy(connectionState = state, connectionDetail = snapshot.lastError)
-        if (snapshot.state == SppConnectionState.CONNECTED) {
-            selectedDevice?.let(::startPolling)
-        } else {
-            stopPolling()
-        }
-    }
-
-    private fun startPolling(device: BluetoothDeviceInfo) {
-        if (pollingSession != null) return
-        val transport = activeTransport ?: return
-        val repository = ModbusDeviceRepository(
-            profile = effectiveProfile(),
-            transport = transport,
-            timeSource = { System.currentTimeMillis() },
-        )
-        pollingSession = ModbusPollingSession(repository).also { session ->
-            session.start(ModbusSampleListener { sample -> runOnUiThread { renderSample(sample, device) } })
-        }
-    }
-
-    private fun stopPolling() {
-        pollingSession?.close()
-        pollingSession = null
     }
 
     private fun renderSample(sample: ModbusSample, device: BluetoothDeviceInfo) {
@@ -986,46 +986,6 @@ class ArtisanAppActivity : ComponentActivity() {
             lastError = sample.debug.lastError ?: "—",
         )
 
-        if (roastSessionState.status == RoastSessionStatus.RUNNING) {
-            val next = roastSession.accept(sample.toRoastSample())
-            roastSessionState = next
-            maybeMarkDryEnd(next, sample.timestampMillis)
-            val sessionSample = next.latestSample ?: return
-            val sessionId = next.sessionId ?: return
-            val debug = RoastSampleDebugSnapshot(
-                txHex = sample.debug.lastTxHex,
-                rxHex = sample.debug.lastRxHex,
-                responseTimeMs = sample.debug.responseTimeMs,
-                crcValid = sample.debug.crcValid,
-                error = sample.debug.lastError,
-            )
-            backgroundExecutor.execute {
-                val result = journalRepository.appendSample(sessionId, sessionSample, debug)
-                if (!result.saved) {
-                    runOnUiThread {
-                        persistenceNotice = "即時畫面持續運作，但本機資料保存失敗：${result.errorMessage}"
-                    }
-                }
-            }
-        }
-    }
-
-    private fun maybeMarkDryEnd(snapshot: RoastSessionSnapshot, timestampMillis: Long) {
-        if (eventsState.any { it.type.id == RoastEventTypes.DRY_END.id }) return
-        if (eventsState.none { it.type.id == RoastEventTypes.CHARGE.id }) return
-        if (eventsState.any { it.type.id == RoastEventTypes.FIRST_CRACK_START.id }) return
-        val threshold = profileState.dryEndTemperatureC.toDoubleOrNull()?.takeIf { it > 0.0 } ?: return
-        val btChannelId = activeSessionContext?.channels
-            ?.firstOrNull { it.semanticRole == RoastChannelSemanticRole.BT }
-            ?.channelId
-            ?: return
-        val currentBeanTemperature = snapshot.latestSample?.readings
-            ?.firstOrNull { it.channelId == btChannelId && it.error == null }
-            ?.value
-            ?: return
-        if (currentBeanTemperature >= threshold) {
-            addRoastEvent(RoastEventTypes.DRY_END, timestampMillis = timestampMillis)
-        }
     }
 
     private fun initialChannelState(index: Int, channel: ChannelProfile): MonitorChannelUiState =
@@ -1054,19 +1014,6 @@ class ArtisanAppActivity : ComponentActivity() {
         RoastChannelSemanticRole.BT -> "豆溫（BT）"
         RoastChannelSemanticRole.OTHER -> "通道 ${index + 1}"
     }
-
-    private fun ModbusSample.toRoastSample(): RoastSample = RoastSample(
-        timestampMillis = timestampMillis,
-        readings = readings.map { reading ->
-            RoastChannelReading(
-                channelId = reading.channelId,
-                value = reading.scaledValue,
-                unit = reading.unit,
-                error = reading.error,
-                rawValue = reading.rawValue,
-            )
-        },
-    )
 
     private fun exportTarget(): RoastPersistedSession? = when (screen) {
         ArtisanAppScreen.ROAST_COMPLETE -> completedSession
@@ -1174,5 +1121,5 @@ class ArtisanAppActivity : ComponentActivity() {
     }
 
     private val roastSession: RoastSession
-        get() = roastSessionViewModel.session
+        get() = runtime.session
 }

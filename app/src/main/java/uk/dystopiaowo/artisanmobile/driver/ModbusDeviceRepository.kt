@@ -111,11 +111,23 @@ class ModbusPollingSession @JvmOverloads constructor(
     private val lock = Any()
     private var pollingTask: ScheduledFuture<*>? = null
 
-    fun start(listener: ModbusSampleListener) {
+    @JvmOverloads
+    fun start(listener: ModbusSampleListener, onFailure: (Exception) -> Unit = {}) {
         synchronized(lock) {
             if (pollingTask != null) return
             pollingTask = scheduler.scheduleWithFixedDelay(
-                { listener.onSample(repository.pollOnce()) },
+                {
+                    try {
+                        listener.onSample(repository.pollOnce())
+                    } catch (error: Exception) {
+                        // A periodic executor silently cancels future runs if an exception escapes.
+                        try {
+                            onFailure(error)
+                        } catch (_: Exception) {
+                            // A diagnostic callback must not stop future polls either.
+                        }
+                    }
+                },
                 0,
                 repository.profile.pollingIntervalMs,
                 TimeUnit.MILLISECONDS,
