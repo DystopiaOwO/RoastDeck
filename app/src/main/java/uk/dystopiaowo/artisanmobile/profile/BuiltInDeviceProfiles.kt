@@ -11,7 +11,7 @@ object BuiltInDeviceProfiles {
             kind = TransportKind.BLUETOOTH_CLASSIC_SPP,
             serviceUuid = STANDARD_SPP_UUID,
         ),
-        discovery = DiscoveryProfile(),
+        discovery = DiscoveryProfile(namePrefix = "OLOMO"),
         protocol = ProtocolProfile(
             kind = ProtocolKind.MODBUS_RTU,
             responseTimeoutMs = 400,

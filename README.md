@@ -142,7 +142,7 @@ Roast Session Core 不得直接依賴 OLOMO、Bluetooth、Modbus 或 register。
 | 項目 | 設定 |
 | --- | --- |
 | Role | 內建 factory default Profile |
-| Device matcher | 名稱 prefix `OLOMO_` |
+| Device matcher | 名稱 prefix `OLOMO`（涵蓋 `OLOMO_` 和 `OLOMO-`） |
 | Wireless | Bluetooth，Windows 配對後建立 COM Port |
 | Pairing PIN | `1234` |
 | Transport | Bluetooth Classic / SPP（待 Android 實機最終確認） |
