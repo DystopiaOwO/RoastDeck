@@ -33,13 +33,19 @@ class BuiltInDeviceProfilesTest {
         val channelTwo = pythonFloatList(alog, "temp2")
         assertEquals(timeValues.size, channelOne.size)
         assertEquals(timeValues.size, channelTwo.size)
-        assertTrue(timeValues.zipWithNext().maxOf { (before, after) -> after - before } in 120.0..150.0)
+        assertTrue(timeValues.zipWithNext().any { (before, after) ->
+            before in 182.0..183.0 && after in 310.0..311.0
+        })
         assertTrue(channelOne.last() < channelOne[channelOne.lastIndex - 1] - 10.0)
         assertTrue(channelTwo.last() < channelTwo[channelTwo.lastIndex - 1] - 10.0)
 
         listOf("charge", "dry_end", "first_crack_start", "drop").forEach { eventType ->
             assertTrue("Expected $eventType in the real .alog", alog.contains("'type_id': '$eventType'"))
         }
+        val dropElapsedMs = checkNotNull(
+            Regex("'type_id': 'drop'[^}]*?'elapsed_ms': (\\d+)").find(alog),
+        ).groupValues[1].toLong()
+        assertTrue(dropElapsedMs in 535_000L..537_000L)
         assertTrue("The fixture must not publish a device MAC", alog.contains("'device_address': None"))
     }
 
