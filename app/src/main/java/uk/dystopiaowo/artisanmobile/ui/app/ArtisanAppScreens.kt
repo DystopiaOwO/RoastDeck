@@ -215,6 +215,7 @@ fun RoastWorkspaceScreen(
     onStop: () -> Unit,
     stopEnabled: Boolean = session.status == RoastSessionStatus.RUNNING,
     stopLabel: String = "停止烘焙",
+    notice: String? = null,
 ) {
     var actionsExpanded by rememberSaveable { mutableStateOf(false) }
     var customEventDialogVisible by rememberSaveable { mutableStateOf(false) }
@@ -265,6 +266,7 @@ fun RoastWorkspaceScreen(
                 verticalArrangement = Arrangement.spacedBy(ArtisanTheme.tokens.spacing.section),
             ) {
                 ArtisanAction("返回主選單", onBackToHome, emphasis = ArtisanActionEmphasis.SECONDARY)
+                notice?.let { ArtisanStatus(it, ArtisanStatusKind.WARNING) }
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val spacing = ArtisanTheme.tokens.spacing.section

@@ -15,6 +15,7 @@ import uk.dystopiaowo.artisanmobile.persistence.SQLiteRoastJournalRepository
 import uk.dystopiaowo.artisanmobile.profile.DeviceProfile
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelReading
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole
+import uk.dystopiaowo.artisanmobile.roast.RoastCompletionRetryState
 import uk.dystopiaowo.artisanmobile.roast.RoastEvent
 import uk.dystopiaowo.artisanmobile.roast.RoastEventStore
 import uk.dystopiaowo.artisanmobile.roast.RoastEventTemperatureSnapshot
@@ -24,6 +25,8 @@ import uk.dystopiaowo.artisanmobile.roast.RoastPersistedSession
 import uk.dystopiaowo.artisanmobile.roast.RoastSample
 import uk.dystopiaowo.artisanmobile.roast.RoastSampleDebugSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastSession
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionSaveResult
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 import uk.dystopiaowo.artisanmobile.transport.BluetoothClassicSppTransport
 import uk.dystopiaowo.artisanmobile.transport.BluetoothSppTransportRegistry
@@ -38,6 +41,13 @@ internal class RoastRuntime private constructor(private val context: Context) {
         fun onSample(sample: ModbusSample, device: BluetoothDeviceInfo)
         fun onEvents(events: List<RoastEvent>)
         fun onError(message: String)
+        fun onPersistenceChanged(message: String?)
+        fun onCompletionChanged(
+            inProgress: Boolean,
+            pending: Boolean,
+            error: String?,
+            completed: RoastPersistedSession?,
+        )
     }
 
     val executor = Executors.newSingleThreadExecutor()
@@ -53,6 +63,7 @@ internal class RoastRuntime private constructor(private val context: Context) {
         }
     var dryEndTemperature: Double? = null
     var startInProgress = false
+    val completionRetryState = RoastCompletionRetryState()
     var device: BluetoothDeviceInfo? = null
         private set
     var transport: BluetoothClassicSppTransport? = null
@@ -67,17 +78,38 @@ internal class RoastRuntime private constructor(private val context: Context) {
     private var reconnectEnabled = false
     private var latestSample: ModbusSample? = null
     private var continuity: RecordingContinuity? = null
-    val hasActiveRecording: Boolean get() = continuity != null && foregroundActive
-    private var foregroundActive = false
+    private var journalWrites: PendingJournalWrites? = null
+    private var pendingWriteError: String? = null
+    private var writeRetryPending = false
+    private var completionInProgress = false
+    private var completionError: String? = null
+    private var completedSession: RoastPersistedSession? = null
     private var foregroundStarting = false
     private val foregroundCallbacks = mutableListOf<(String?) -> Unit>()
-    private val reconnect = Runnable {
-        if (isRecording() && foregroundActive && reconnectEnabled) transport?.connect()
+    private val reconnect: Runnable = Runnable {
+        if (isRecording() && lifecycle.foregroundActive && reconnectEnabled) transport?.connect()
+    }
+    private val lifecycle = ForegroundRecordingLifecycle(
+        connection = { transport?.snapshot()?.state },
+        reconnectEnabled = { reconnectEnabled },
+        startPolling = ::startPolling,
+        stopPolling = ::stopPolling,
+        scheduleReconnect = ::scheduleReconnect,
+        cancelReconnect = { handler.removeCallbacks(reconnect) },
+    )
+    val hasActiveRecording: Boolean
+        get() = continuity != null && lifecycle.foregroundActive && lifecycle.recordingConfigured
+
+    private val retryWrites = Runnable {
+        val writes = journalWrites ?: return@Runnable
+        executor.execute { publishWriteResult(writes, writes.flush()) }
     }
 
     fun addListener(listener: Listener): () -> Unit {
         listeners += listener
         listener.onEvents(eventStore.snapshot())
+        listener.onPersistenceChanged(pendingWriteError)
+        listener.onCompletionChanged(completionInProgress, completionRetryState.isPending, completionError, completedSession)
         transport?.snapshot()?.let(listener::onConnection)
         val currentDevice = device
         val sample = latestSample
@@ -94,7 +126,7 @@ internal class RoastRuntime private constructor(private val context: Context) {
     }
 
     fun ensureForeground(callback: (String?) -> Unit) {
-        if (foregroundActive) {
+        if (lifecycle.foregroundActive) {
             callback(null)
             return
         }
@@ -110,19 +142,23 @@ internal class RoastRuntime private constructor(private val context: Context) {
 
     fun foregroundStarted(error: String?) {
         foregroundStarting = false
-        foregroundActive = error == null
+        if (error == null) lifecycle.foregroundStarted() else lifecycle.foregroundStopped()
         val callbacks = foregroundCallbacks.toList()
         foregroundCallbacks.clear()
         callbacks.forEach { it(error) }
     }
 
     fun foregroundStopped() {
-        foregroundActive = false
         if (isRecording()) {
             continuity?.interrupt(System.currentTimeMillis(), "烘焙前景服務已停止")
-            stopPolling()
-            handler.removeCallbacks(reconnect)
+            lifecycle.foregroundStopped()
+            if (!lifecycle.recordingConfigured) {
+                stopPolling()
+                handler.removeCallbacks(reconnect)
+            }
             reportError("烘焙前景服務已停止，取樣已中斷；請重新開啟 App")
+        } else {
+            lifecycle.foregroundStopped()
         }
     }
 
@@ -134,34 +170,38 @@ internal class RoastRuntime private constructor(private val context: Context) {
         activeSessionContext = persisted
         runningProfile = recordingProfile
         dryEndTemperature = threshold
+        prepareJournal(persisted)
+        val writes = requireNotNull(journalWrites)
         continuity = RecordingContinuity(
             session = session,
             channels = persisted.channels,
             pollingIntervalMs = recordingProfile.pollingIntervalMs,
             append = { sample, debug ->
-                executor.execute {
-                    val result = journal.appendSample(persisted.sessionId, sample, debug)
-                    if (!result.saved) {
-                        handler.post { reportError("本機資料保存失敗：${result.errorMessage}") }
-                    }
-                }
+                executor.execute { publishWriteResult(writes, writes.append(sample, debug)) }
             },
             log = { Log.w(TAG, "session=${persisted.sessionId} $it") },
         )
         reconnectEnabled = device != null
         val currentTransport = transport
-        if (currentTransport?.snapshot()?.state == SppConnectionState.CONNECTED) {
-            startPolling()
-        } else {
+        if (currentTransport?.snapshot()?.state != SppConnectionState.CONNECTED) {
             continuity?.interrupt(System.currentTimeMillis(), currentTransport?.snapshot()?.lastError ?: "裝置未連線")
-            scheduleReconnect()
         }
+        lifecycle.recordingStarted()
     }
 
     fun finishRecording() {
         continuity = null
-        handler.removeCallbacks(reconnect)
-        stopForeground()
+        lifecycle.recordingFinished()
+    }
+
+    fun prepareJournal(persisted: RoastPersistedSession) {
+        if (journalWrites?.sessionId != persisted.sessionId) {
+            handler.removeCallbacks(retryWrites)
+            pendingWriteError = null
+            writeRetryPending = false
+            journalWrites = PendingJournalWrites(journal, persisted.sessionId, persisted.snapshot.samples.size)
+            listeners.toList().forEach { it.onPersistenceChanged(null) }
+        }
     }
 
     fun bindDevice(selectedProfile: DeviceProfile, selectedDevice: BluetoothDeviceInfo) {
@@ -217,6 +257,7 @@ internal class RoastRuntime private constructor(private val context: Context) {
     fun addEvent(type: RoastEventType, note: String?, timestampMillis: Long) {
         val snapshot = session.snapshot()
         if (snapshot.status != RoastSessionStatus.RUNNING) return
+        val writes = requireNotNull(journalWrites) { "烘焙紀錄尚未準備好" }
         val temperatures = snapshot.latestSample?.readings
             ?.filter { it.error == null && it.value != null }
             ?.associate { it.channelId to requireNotNull(it.value) }
@@ -229,11 +270,7 @@ internal class RoastRuntime private constructor(private val context: Context) {
             note = note,
         )
         listeners.toList().forEach { it.onEvents(eventStore.snapshot()) }
-        val sessionId = requireNotNull(snapshot.sessionId)
-        executor.execute {
-            val result = journal.upsertEvent(sessionId, event)
-            if (!result.saved) handler.post { reportError("事件已記錄，但本機保存失敗：${result.errorMessage}") }
-        }
+        executor.execute { publishWriteResult(writes, writes.upsert(event)) }
     }
 
     private fun onConnection(snapshot: SppConnectionSnapshot) {
@@ -241,7 +278,7 @@ internal class RoastRuntime private constructor(private val context: Context) {
         when (snapshot.state) {
             SppConnectionState.CONNECTED -> {
                 handler.removeCallbacks(reconnect)
-                startPolling()
+                if (!isRecording() || lifecycle.foregroundActive) startPolling()
             }
             SppConnectionState.DISCONNECTED, SppConnectionState.ERROR -> {
                 stopPolling()
@@ -322,8 +359,80 @@ internal class RoastRuntime private constructor(private val context: Context) {
 
     private fun scheduleReconnect() {
         handler.removeCallbacks(reconnect)
-        if (isRecording() && foregroundActive && reconnectEnabled && transport != null) {
+        if (isRecording() && lifecycle.foregroundActive && reconnectEnabled && transport != null) {
             handler.postDelayed(reconnect, RECONNECT_DELAY_MS)
+        }
+    }
+
+    /** Called on the serial journal executor, after all earlier samples and events. */
+    fun finishJournal(snapshot: RoastSessionSnapshot, events: List<RoastEvent>): RoastSessionSaveResult {
+        val sessionId = requireNotNull(snapshot.sessionId)
+        val writes = journalWrites
+            ?: return RoastSessionSaveResult(sessionId, saved = false, errorMessage = "烘焙紀錄尚未準備好")
+        if (writes.sessionId != sessionId) {
+            return RoastSessionSaveResult(sessionId, saved = false, errorMessage = "烘焙紀錄與待保存樣本不一致")
+        }
+        val result = writes.finish(snapshot, events)
+        publishWriteResult(writes, if (writes.hasPending) result else RoastSessionSaveResult(sessionId, saved = true))
+        return result
+    }
+
+    private fun publishWriteResult(writes: PendingJournalWrites, result: RoastSessionSaveResult) {
+        handler.post {
+            if (journalWrites !== writes) return@post
+            handler.removeCallbacks(retryWrites)
+            val previousNotice = pendingWriteError
+            if (result.saved) {
+                if (writeRetryPending) pendingWriteError = "本機資料曾保存失敗，待寫資料已補寫完成"
+                writeRetryPending = false
+            } else {
+                writeRetryPending = true
+                pendingWriteError = "本機資料保存失敗：${result.errorMessage}；正在重試"
+                Log.e(TAG, requireNotNull(pendingWriteError))
+                handler.postDelayed(retryWrites, WRITE_RETRY_DELAY_MS)
+            }
+            if (pendingWriteError != previousNotice) {
+                listeners.toList().forEach { it.onPersistenceChanged(pendingWriteError) }
+            }
+        }
+    }
+
+    fun beginCompletion(): Boolean {
+        if (completionInProgress) return false
+        completionInProgress = true
+        completionError = null
+        notifyCompletion()
+        return true
+    }
+
+    fun completionFailed(snapshot: RoastSessionSnapshot, error: String) {
+        completionRetryState.markFailed(snapshot)
+        completionError = error
+        completionInProgress = false
+        notifyCompletion()
+    }
+
+    fun completionSucceeded(session: RoastPersistedSession) {
+        completionRetryState.markCompleted()
+        completionError = null
+        completionInProgress = false
+        completedSession = session
+        activeSessionContext = session
+        runningProfile = null
+        stopForeground()
+        notifyCompletion()
+    }
+
+    fun clearCompletion() {
+        completionRetryState.markCompleted()
+        completionError = null
+        completedSession = null
+        notifyCompletion()
+    }
+
+    private fun notifyCompletion() {
+        listeners.toList().forEach {
+            it.onCompletionChanged(completionInProgress, completionRetryState.isPending, completionError, completedSession)
         }
     }
 
@@ -337,6 +446,7 @@ internal class RoastRuntime private constructor(private val context: Context) {
     companion object {
         private const val TAG = "RoastRecording"
         private const val RECONNECT_DELAY_MS = 3000L
+        private const val WRITE_RETRY_DELAY_MS = 3000L
         @Volatile private var instance: RoastRuntime? = null
 
         fun get(context: Context): RoastRuntime = instance ?: synchronized(this) {
