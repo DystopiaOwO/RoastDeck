@@ -86,6 +86,8 @@ fun HomeScreen(
     activeProfileName: String,
     deviceName: String?,
     recoveryNotice: String?,
+    completionPending: Boolean = false,
+    completionSaving: Boolean = false,
     onRoast: () -> Unit,
     onDeviceMonitor: () -> Unit,
     onHistory: () -> Unit,
@@ -117,7 +119,12 @@ fun HomeScreen(
         }
 
         ArtisanAction(
-            label = if (session.status == RoastSessionStatus.RUNNING) "繼續烘焙" else "開始烘焙",
+            label = when {
+                completionSaving -> "查看保存進度"
+                completionPending -> "返回重試保存"
+                session.status == RoastSessionStatus.RUNNING -> "繼續烘焙"
+                else -> "開始烘焙"
+            },
             onClick = onRoast,
             modifier = Modifier.fillMaxWidth(),
         )

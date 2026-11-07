@@ -97,6 +97,13 @@ internal class RoastRuntime private constructor(private val context: Context) {
         scheduleReconnect = ::scheduleReconnect,
         cancelReconnect = { handler.removeCallbacks(reconnect) },
     )
+    val startGuard = RoastStartGuard(
+        sessionStatus = { session.snapshot().status },
+        completionInProgress = { completionInProgress },
+        completionPending = { completionRetryState.isPending },
+        foregroundInUse = { lifecycle.foregroundActive || foregroundStarting },
+        stopForeground = ::stopForeground,
+    )
     val hasActiveRecording: Boolean
         get() = continuity != null && lifecycle.foregroundActive && lifecycle.recordingConfigured
 
@@ -118,7 +125,7 @@ internal class RoastRuntime private constructor(private val context: Context) {
     }
 
     fun newSession(): RoastSession {
-        check(!isRecording()) { "cannot replace a RUNNING roast session" }
+        startGuard.checkCanReplaceSession()
         return RoastSession().also {
             session = it
             listeners.toList().forEach(Listener::onSessionReplaced)

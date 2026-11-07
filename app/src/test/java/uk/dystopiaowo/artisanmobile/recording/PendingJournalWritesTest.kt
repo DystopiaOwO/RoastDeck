@@ -13,6 +13,92 @@ class PendingJournalWritesTest {
     private val debug = RoastSampleDebugSnapshot(txHex = "01", rxHex = "02")
 
     @Test
+    fun syntheticCompletionFailureCanReturnFromHomeAndRetryAfterWritesRecover() {
+        val session = newSession()
+        val repo = MemoryJournal(persisted(session))
+        val writes = PendingJournalWrites(repo, "synthetic", 0)
+        val completion = RoastCompletionRetryState()
+        var saving = false
+        var foregroundActive = true
+        var serviceStops = 0
+        val guard = RoastStartGuard(
+            sessionStatus = { session.snapshot().status },
+            completionInProgress = { saving },
+            completionPending = { completion.isPending },
+            foregroundInUse = { foregroundActive },
+            stopForeground = { foregroundActive = false; serviceStops++ },
+        )
+        val sample = session.accept(input(1_000, 150.0)).latestSample!!
+        val event = RoastEventStore().addEvent(session.snapshot(), RoastEventTypes.CHARGE, 1_000)
+        repo.failSamples = true
+        assertFalse(writes.append(sample, debug).saved)
+        assertFalse(writes.upsert(event).saved)
+        saving = true
+        val stopped = session.stop(2_000)
+        assertTrue(guard.returnToExistingSession)
+        assertFalse(writes.finish(stopped, listOf(event)).saved)
+        completion.markFailed(stopped)
+        saving = false
+
+        // Synthetic navigation: leave the workspace, then use its home entry again.
+        var screen = "HOME"
+        assertEquals("HOME", screen)
+        screen = if (guard.returnToExistingSession) "ROAST_WORKSPACE" else "ROAST_PREP"
+        assertEquals("ROAST_WORKSPACE", screen)
+        assertThrows(IllegalStateException::class.java) { guard.checkCanReplaceSession() }
+        assertTrue(foregroundActive)
+        assertEquals(0, serviceStops)
+        assertEquals("synthetic", completion.snapshotForAttempt(session.snapshot())!!.sessionId)
+
+        repo.failSamples = false
+        assertTrue(writes.flush().saved)
+        assertTrue(guard.returnToExistingSession) // A drained queue is not a completed transaction.
+        val retry = requireNotNull(completion.snapshotForAttempt(session.snapshot()))
+        assertTrue(writes.finish(retry, listOf(event)).saved)
+        completion.markCompleted()
+        assertFalse(guard.returnToExistingSession)
+        guard.checkCanReplaceSession()
+        assertEquals(listOf(sample), repo.current.snapshot.samples)
+        assertEquals(listOf(event), repo.current.events)
+        assertEquals(1, repo.finishCalls)
+        assertEquals(0, serviceStops)
+    }
+
+    @Test
+    fun syntheticRejectedNewJournalPreservesExistingForegroundAndPendingSession() {
+        val original = newSession()
+        val repo = MemoryJournal(persisted(original))
+        var observedStatus = RoastSessionStatus.IDLE // A restore is still in flight.
+        val completion = RoastCompletionRetryState()
+        var foregroundActive = true
+        var serviceStops = 0
+        val guard = RoastStartGuard(
+            sessionStatus = { observedStatus },
+            completionInProgress = { false },
+            completionPending = { completion.isPending },
+            foregroundInUse = { foregroundActive },
+            stopForeground = { foregroundActive = false; serviceStops++ },
+        )
+        assertFalse(guard.returnToExistingSession)
+        val foregroundWasAlreadyInUse = guard.foregroundAlreadyInUse()
+        val candidate = RoastSession().start(RoastProfileMetadata("synthetic", "1"), 10, "new", "新烘焙")
+        val newJournal = persisted(original).copy(sessionId = "new", beanName = "新烘焙", snapshot = candidate)
+        assertFalse(repo.begin(newJournal).saved) // The original journal is still RUNNING.
+        val originalStopped = original.stop(2_000)
+        observedStatus = RoastSessionStatus.STOPPED
+        completion.markFailed(originalStopped)
+
+        guard.stopForegroundAfterFailedStart(foregroundWasAlreadyInUse)
+        assertTrue(foregroundActive)
+        assertEquals(0, serviceStops)
+        assertTrue(guard.returnToExistingSession)
+        assertThrows(IllegalStateException::class.java) { guard.checkCanReplaceSession() }
+        assertEquals("synthetic", completion.snapshotForAttempt(originalStopped)!!.sessionId)
+        assertEquals("synthetic", repo.current.sessionId)
+        assertEquals(RoastSessionStatus.RUNNING, repo.current.snapshot.status)
+    }
+
+    @Test
     fun failedBackgroundWritesSurviveObserverReplacementAndFinishRetryInOrder() {
         val session = newSession()
         val repo = MemoryJournal(persisted(session))
@@ -176,7 +262,11 @@ class PendingJournalWritesTest {
         var appendCalls = 0
         var finishCalls = 0
 
-        override fun begin(session: RoastPersistedSession) = error("unused")
+        override fun begin(session: RoastPersistedSession): RoastSessionSaveResult {
+            if (current.snapshot.status == RoastSessionStatus.RUNNING) return failure(session.sessionId)
+            current = session
+            return success(session.sessionId)
+        }
         override fun appendSample(sessionId: String, sample: RoastSessionSample, debug: RoastSampleDebugSnapshot?): RoastSessionSaveResult {
             appendCalls++
             if (failSamples) return failure(sessionId)

@@ -267,9 +267,9 @@ class ArtisanAppActivity : ComponentActivity() {
                     }
                     completed != null -> {
                         completedSession = completed
+                        persistenceNotice = null
+                        recoveryNotice = null
                         if (screen == ArtisanAppScreen.ROAST_WORKSPACE) {
-                            persistenceNotice = null
-                            recoveryNotice = null
                             screen = ArtisanAppScreen.ROAST_COMPLETE
                         }
                     }
@@ -300,6 +300,8 @@ class ArtisanAppActivity : ComponentActivity() {
                 activeProfileName = effectiveProfile().displayName,
                 deviceName = selectedDevice?.name ?: activeSessionContext?.device?.name,
                 recoveryNotice = persistenceNotice ?: recoveryNotice,
+                completionPending = completionPending,
+                completionSaving = completionSaving,
                 onRoast = ::openRoastFlow,
                 onDeviceMonitor = { screen = ArtisanAppScreen.DEVICE_MONITOR },
                 onHistory = ::openHistory,
@@ -366,6 +368,8 @@ class ArtisanAppActivity : ComponentActivity() {
                 activeProfileName = activeProfile.displayName,
                 deviceName = selectedDevice?.name,
                 recoveryNotice = "完成資料載入中",
+                completionPending = completionPending,
+                completionSaving = completionSaving,
                 onRoast = ::openRoastFlow,
                 onDeviceMonitor = { screen = ArtisanAppScreen.DEVICE_MONITOR },
                 onHistory = ::openHistory,
@@ -454,7 +458,7 @@ class ArtisanAppActivity : ComponentActivity() {
 
     private fun openRoastFlow() {
         exportNotice = null
-        if (roastSessionState.status == RoastSessionStatus.RUNNING) {
+        if (runtime.startGuard.returnToExistingSession) {
             screen = ArtisanAppScreen.ROAST_WORKSPACE
         } else {
             prepBeanName = ""
@@ -479,13 +483,13 @@ class ArtisanAppActivity : ComponentActivity() {
 
     private fun beginRoast() {
         if (runtime.startInProgress) return
+        if (runtime.startGuard.returnToExistingSession) {
+            screen = ArtisanAppScreen.ROAST_WORKSPACE
+            return
+        }
         val beanName = prepBeanName.trim()
         if (beanName.isBlank()) {
             persistenceNotice = "請輸入豆子名稱"
-            return
-        }
-        if (roastSessionState.status == RoastSessionStatus.RUNNING) {
-            screen = ArtisanAppScreen.ROAST_WORKSPACE
             return
         }
         if (permissionController.missingRuntimePermissions().isNotEmpty()) {
@@ -516,6 +520,7 @@ class ArtisanAppActivity : ComponentActivity() {
             channels = channels,
         )
         persistenceNotice = "正在啟動背景烘焙紀錄…"
+        val foregroundWasAlreadyInUse = runtime.startGuard.foregroundAlreadyInUse()
         runtime.ensureForeground { error ->
             if (error != null) {
                 runtime.startInProgress = false
@@ -526,8 +531,12 @@ class ArtisanAppActivity : ComponentActivity() {
                     runOnUiThread {
                         if (!result.saved) {
                             runtime.startInProgress = false
-                            runtime.stopForeground()
-                            persistenceNotice = "無法建立本機烘焙紀錄：${result.errorMessage}"
+                            runtime.startGuard.stopForegroundAfterFailedStart(foregroundWasAlreadyInUse)
+                            if (runtime.startGuard.returnToExistingSession) {
+                                screen = ArtisanAppScreen.ROAST_WORKSPACE
+                            } else {
+                                persistenceNotice = "無法建立本機烘焙紀錄：${result.errorMessage}"
+                            }
                             return@runOnUiThread
                         }
                         val existing = roastSession.snapshot()
