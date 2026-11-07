@@ -13,6 +13,7 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uk.dystopiaowo.artisanmobile.recording.PendingJournalWrites
+import uk.dystopiaowo.artisanmobile.recording.RecordingContinuity
 import uk.dystopiaowo.artisanmobile.recording.RoastStartGuard
 import uk.dystopiaowo.artisanmobile.roast.ChargeTemperatureDropDetector
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelReading
@@ -37,6 +38,103 @@ import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 import uk.dystopiaowo.artisanmobile.roast.RoastTimeSource
 
 class RoastFinishReplayTest {
+    @Test
+    fun syntheticCoolingAfterPendingOrPersistedDropNeverCreatesChargeAndRetryKeepsDrop() {
+        listOf("drop-in-flight", "drop-write-failure", "queue-flush-failure", "drop-persisted").forEach { mode ->
+            val sessionId = "synthetic-$mode"
+            val session = RoastSession(RoastTimeSource { 9_000L })
+            val initial = session.start(RoastProfileMetadata("synthetic", "1"), 1_000L, sessionId, "模擬烘焙")
+            val channels = listOf(RoastSessionChannelSnapshot("bt", "°C", RoastChannelSemanticRole.BT))
+            val journal = TestJournal()
+            assertTrue(journal.begin(RoastPersistedSession(
+                sessionId = sessionId, beanName = "模擬烘焙", snapshot = initial,
+                device = RoastDeviceSnapshot(null, null), profileSnapshotJson = "{}", channels = channels,
+            )).saved)
+            val events = RoastEventStore()
+            val writes = PendingJournalWrites(journal, sessionId, 0)
+            val io = ControlledExecutor()
+            val main = ArrayDeque<() -> Unit>()
+            var state: RoastFinishState? = null
+            val recorder = RecordingContinuity(
+                session, channels, 3_000L,
+                append = { sample, debug -> io.execute { writes.append(sample, debug) } },
+                log = {},
+                hasCharge = { events.snapshot().any { it.type == RoastEventTypes.CHARGE } },
+                hasDrop = { events.snapshot().any { it.type == RoastEventTypes.DROP } },
+                onCharge = { crossing ->
+                    val event = events.addEvent(session.snapshot(), RoastEventTypes.CHARGE, crossing.timestampMillis)
+                    io.execute { writes.upsert(event) }
+                },
+            )
+            fun record(timestamp: Long, temperature: Double) {
+                recorder.record(
+                    RoastSample(timestamp, listOf(RoastChannelReading("bt", temperature, "°C"))),
+                    RoastSampleDebugSnapshot(),
+                )
+            }
+            val coordinator = RoastFinishCoordinator(
+                session, events, journal, RoastCompletionRetryState(),
+                executeInBackground = { io.execute(it) },
+                executeOnMain = { main.addLast(it) },
+                writeDrop = { _, event -> writes.writeDrop(event) },
+                finishJournal = { _, snapshot, expected -> writes.finish(snapshot, expected) },
+            )
+            fun finish(timestamp: Long, temperature: Double) = coordinator.finish(
+                timestamp, RoastEventTemperatureSnapshot(mapOf("bt" to temperature)), {}, { state = it },
+            )
+
+            record(2_000L, 200.0)
+            if (mode == "queue-flush-failure") journal.failSamples = true
+            io.runNext() // The sample is persisted or retained in the pending queue.
+            if (mode == "drop-write-failure") journal.failNextDropWrites = 1
+            finish(3_000L, 200.0)
+            val originalDrop = events.snapshot().single { it.type == RoastEventTypes.DROP }
+            assertEquals("event-1", originalDrop.id)
+            assertEquals(3_000L, originalDrop.timestampMillis)
+            assertEquals(200.0, originalDrop.temperatureSnapshot!!.values.getValue("bt"), 0.0)
+            if (mode == "drop-in-flight") {
+                record(4_000L, 195.0)
+                record(7_000L, 194.0)
+                assertEquals(listOf(originalDrop), events.snapshot())
+            }
+            io.runNext()
+            if (mode == "drop-persisted" || mode == "drop-in-flight") {
+                assertEquals(listOf(originalDrop), journal.record!!.events)
+                assertTrue(state is RoastFinishState.Saving)
+            } else {
+                main.removeFirst().invoke()
+                assertTrue(state is RoastFinishState.Failed)
+                assertTrue(journal.record!!.events.isEmpty())
+            }
+            assertEquals(RoastSessionStatus.RUNNING, session.snapshot().status)
+
+            // Synthetic cooling arrives while the original Drop is pending or already committed.
+            if (mode != "drop-in-flight") {
+                record(4_000L, 195.0)
+                record(7_000L, 194.0)
+            }
+            assertEquals(listOf(originalDrop), events.snapshot())
+            io.runNext()
+            io.runNext()
+            if (mode != "drop-persisted" && mode != "drop-in-flight") {
+                journal.failSamples = false
+                finish(8_000L, 194.0) // Retrying must ignore this newer time and temperature.
+                io.runNext()
+            }
+            assertEquals(RoastSessionStatus.RUNNING, session.snapshot().status)
+            main.removeFirst().invoke()
+            io.runNext()
+            main.removeFirst().invoke()
+
+            val saved = (state as RoastFinishState.Completed).session
+            assertEquals(listOf(originalDrop), saved.events)
+            assertEquals(listOf(200.0, 195.0, 194.0), saved.snapshot.samples.map { it.readings.single().value })
+            assertEquals(1, saved.events.count { it.type == RoastEventTypes.DROP })
+            assertEquals(1, journal.finishCalls)
+            assertFalse(writes.hasPending)
+        }
+    }
+
     @Test
     fun realAlogReplayFeedsChargeDetectorAndPreservesRecordedCharge() {
         val replay = Replay()

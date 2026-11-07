@@ -18,6 +18,7 @@ internal class RecordingContinuity(
     private val append: (RoastSessionSample, RoastSampleDebugSnapshot) -> Unit,
     private val log: (String) -> Unit,
     private val hasCharge: () -> Boolean = { false },
+    private val hasDrop: () -> Boolean = { false },
     private val onCharge: ((RoastSessionSample) -> Unit)? = null,
 ) {
     private var interruptionStart: Long? = null
@@ -31,7 +32,7 @@ internal class RecordingContinuity(
     fun chargeHighWatermark(): Double? = chargeDetector?.highWatermark()
 
     init {
-        if (chargeDetector != null && !hasCharge()) {
+        if (chargeDetector != null && !hasCharge() && !hasDrop()) {
             session.snapshot().samples.firstNotNullOfOrNull { chargeDetector.observe(it) }
                 ?.let { onCharge?.invoke(it) }
         }
@@ -97,7 +98,7 @@ internal class RecordingContinuity(
         val next = session.accept(sample)
         next.latestSample?.let { accepted ->
             append(accepted, debug)
-            if (!hasCharge()) chargeDetector?.observe(accepted)?.let { onCharge?.invoke(it) }
+            if (!hasCharge() && !hasDrop()) chargeDetector?.observe(accepted)?.let { onCharge?.invoke(it) }
         }
     }
 }

@@ -192,6 +192,7 @@ internal class RoastRuntime private constructor(private val context: Context) {
             },
             log = { Log.w(TAG, "session=${persisted.sessionId} $it") },
             hasCharge = { eventStore.snapshot().any { it.type == RoastEventTypes.CHARGE } },
+            hasDrop = { eventStore.snapshot().any { it.type.id == RoastEventTypes.DROP.id } },
             onCharge = ::markDetectedCharge,
         )
         reconnectEnabled = device != null
@@ -296,12 +297,17 @@ internal class RoastRuntime private constructor(private val context: Context) {
     private fun latestTemperatureSnapshot() = temperatures(session.snapshot().latestSample)
 
     private fun markDetectedCharge(sample: RoastSessionSample) {
-        if (eventStore.snapshot().any { it.type == RoastEventTypes.CHARGE }) return
+        if (eventStore.snapshot().any {
+                it.type.id == RoastEventTypes.CHARGE.id || it.type.id == RoastEventTypes.DROP.id
+            }
+        ) return
         addEvent(RoastEventTypes.CHARGE, null, sample.timestampMillis, temperatures(sample))
     }
 
     fun chargeDetectionMessage(): String {
-        if (eventStore.snapshot().any { it.type == RoastEventTypes.CHARGE }) return "已記錄入豆事件"
+        val events = eventStore.snapshot()
+        if (events.any { it.type == RoastEventTypes.CHARGE }) return "已記錄入豆事件"
+        if (events.any { it.type.id == RoastEventTypes.DROP.id }) return "已觸發出豆，自動入豆偵測已停止"
         val recorder = continuity?.takeIf { it.hasBeanTemperatureChannel }
             ?: return "BT 通道未設定，無法自動標記入豆"
         val high = recorder.chargeHighWatermark()?.let { "目前 BT 高點 ${String.format(Locale.US, "%.1f", it)}°C；" }.orEmpty()

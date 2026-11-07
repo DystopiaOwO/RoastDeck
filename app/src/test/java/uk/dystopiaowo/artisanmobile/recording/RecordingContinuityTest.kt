@@ -50,6 +50,7 @@ class RecordingContinuityTest {
         fun recorder() = RecordingContinuity(
             session, channels, 3_000, { sample, _ -> samples += sample }, {},
             hasCharge = { events.snapshot().any { it.type == RoastEventTypes.CHARGE } },
+            hasDrop = { events.snapshot().any { it.type == RoastEventTypes.DROP } },
             onCharge = { crossing ->
                 events.addEvent(
                     session.snapshot(), RoastEventTypes.CHARGE, crossing.timestampMillis,
@@ -71,6 +72,37 @@ class RecordingContinuityTest {
         assertEquals(5_000L, charge.timestampMillis)
         assertEquals(195.0, charge.temperatureSnapshot!!.values.getValue("bt"), 0.0)
         assertEquals(3, samples.size)
+    }
+
+    @Test
+    fun syntheticRestoredDropBlocksChargeDuringReplayAndLaterCooling() {
+        val session = RoastSession().apply {
+            start(RoastProfileMetadata("synthetic", "1"), 1_000L, "synthetic-drop", "模擬烘焙")
+        }
+        val events = RoastEventStore()
+        val first = RoastSample(2_000L, listOf(RoastChannelReading("bt", 200.0, "°C")))
+        session.accept(first)
+        val drop = events.addEvent(session.snapshot(), RoastEventTypes.DROP, 3_000L)
+        session.accept(RoastSample(4_000L, listOf(RoastChannelReading("bt", 195.0, "°C"))))
+        session.accept(RoastSample(7_000L, listOf(RoastChannelReading("bt", 194.0, "°C"))))
+
+        // Synthetic restoration: a fresh event store is populated from the persisted Drop.
+        val restoredEvents = RoastEventStore().also { it.restore(listOf(drop)) }
+        val accepted = mutableListOf<RoastSessionSample>()
+        val recorder = RecordingContinuity(
+            session, listOf(RoastSessionChannelSnapshot("bt", "°C", RoastChannelSemanticRole.BT)), 3_000,
+            { sample, _ -> accepted += sample }, {},
+            hasCharge = { restoredEvents.snapshot().any { it.type == RoastEventTypes.CHARGE } },
+            hasDrop = { restoredEvents.snapshot().any { it.type == RoastEventTypes.DROP } },
+            onCharge = { crossing -> restoredEvents.addEvent(session.snapshot(), RoastEventTypes.CHARGE, crossing.timestampMillis) },
+        )
+        assertEquals(listOf(drop), restoredEvents.snapshot()) // Replaying retained samples did not create Charge.
+        listOf(200.0, 195.0, 194.0).forEachIndexed { index, temperature ->
+            val sample = RoastSample(10_000L + index * 3_000L, listOf(RoastChannelReading("bt", temperature, "°C")))
+            recorder.record(sample, RoastSampleDebugSnapshot())
+        }
+        assertEquals(3, accepted.size)
+        assertEquals(listOf(drop), restoredEvents.snapshot())
     }
 
     @Test
