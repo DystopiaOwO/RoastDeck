@@ -37,7 +37,7 @@ internal class RoastFinishCoordinator(
 
         if (current.status == RoastSessionStatus.STOPPED) {
             onStateChanged(RoastFinishState.Saving)
-            saveCompletion(sessionId, current, events.snapshot(), onStateChanged)
+            saveCompletion(sessionId, current, events.snapshot(), retryState.isPending, onStateChanged)
             return
         }
 
@@ -63,7 +63,7 @@ internal class RoastFinishCoordinator(
                     onStateChanged(RoastFinishState.Failed("出豆事件保存失敗：$error；請重試"))
                 } else {
                     val stopped = session.stop()
-                    saveCompletion(sessionId, stopped, events.snapshot(), onStateChanged)
+                    saveCompletion(sessionId, stopped, events.snapshot(), false, onStateChanged)
                 }
             }
         }
@@ -73,17 +73,30 @@ internal class RoastFinishCoordinator(
         sessionId: String,
         stopped: RoastSessionSnapshot,
         expectedEvents: List<RoastEvent>,
+        retrying: Boolean,
         onStateChanged: (RoastFinishState) -> Unit,
     ) {
         executeInBackground {
             var failure: String? = null
             val reloaded = try {
-                val result = repository.finish(sessionId, stopped, expectedEvents)
-                if (!result.saved) {
-                    failure = result.errorMessage
-                    null
+                // A previous finish may have committed even when its subsequent load failed.
+                val existing = if (retrying) {
+                    requireNotNull(repository.load(sessionId)) { "無法重新讀取" }
                 } else {
-                    repository.load(sessionId).also { if (it == null) failure = "無法重新讀取" }
+                    null
+                }
+                require(existing == null || existing.sessionId == sessionId) { "讀取到不同的烘焙紀錄" }
+                if (existing?.snapshot?.status == RoastSessionStatus.STOPPED) {
+                    verifyCompleted(existing, stopped, expectedEvents)
+                } else {
+                    val result = repository.finish(sessionId, stopped, expectedEvents)
+                    if (!result.saved) {
+                        failure = result.errorMessage
+                        null
+                    } else {
+                        val saved = requireNotNull(repository.load(sessionId)) { "無法重新讀取" }
+                        verifyCompleted(saved, stopped, expectedEvents)
+                    }
                 }
             } catch (error: Exception) {
                 failure = error.message ?: "未知錯誤"
@@ -99,5 +112,16 @@ internal class RoastFinishCoordinator(
                 }
             }
         }
+    }
+
+    private fun verifyCompleted(
+        saved: RoastPersistedSession,
+        stopped: RoastSessionSnapshot,
+        expectedEvents: List<RoastEvent>,
+    ): RoastPersistedSession {
+        require(saved.sessionId == stopped.sessionId && saved.snapshot == stopped && saved.events == expectedEvents) {
+            "已保存紀錄與本次烘焙內容不一致"
+        }
+        return saved
     }
 }

@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -49,12 +50,10 @@ import uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole
 import uk.dystopiaowo.artisanmobile.roast.ChargeTemperatureDropDetector
 import uk.dystopiaowo.artisanmobile.roast.RoastDeviceSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastEvent
-import uk.dystopiaowo.artisanmobile.roast.RoastEventStore
 import uk.dystopiaowo.artisanmobile.roast.RoastEventTemperatureSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastEventType
 import uk.dystopiaowo.artisanmobile.roast.RoastEventTypes
 import uk.dystopiaowo.artisanmobile.roast.RoastJournalRepository
-import uk.dystopiaowo.artisanmobile.roast.RoastCompletionRetryState
 import uk.dystopiaowo.artisanmobile.roast.RoastPersistedSession
 import uk.dystopiaowo.artisanmobile.roast.RoastProfileMetadata
 import uk.dystopiaowo.artisanmobile.roast.RoastRateOfRiseCalculator
@@ -166,12 +165,13 @@ class ArtisanAppActivity : ComponentActivity() {
     private var debugState by mutableStateOf(MonitorDebugUiState())
     private var profileState by mutableStateOf(ProfileUiState(activeProfileName = "", activeProfileId = ""))
     private var roastSessionState by mutableStateOf(RoastSessionSnapshot(status = RoastSessionStatus.IDLE))
-    private var eventsState by mutableStateOf<List<RoastEvent>>(emptyList())
+    private var eventsState: List<RoastEvent>
+        get() = roastSessionViewModel.eventsState
+        set(value) { roastSessionViewModel.eventsState = value }
     private var prepBeanName by mutableStateOf("")
     private var customEventName by mutableStateOf("")
     private var recoveryNotice by mutableStateOf<String?>(null)
     private var persistenceNotice by mutableStateOf<String?>(null)
-    private var finishNotice by mutableStateOf<String?>(null)
     private var exportNotice by mutableStateOf<String?>(null)
     private var historySessions by mutableStateOf<List<RoastPersistedSession>>(emptyList())
     private var historyLoading by mutableStateOf(false)
@@ -179,13 +179,14 @@ class ArtisanAppActivity : ComponentActivity() {
     private var historyDetail by mutableStateOf<RoastPersistedSession?>(null)
     private var completedSession by mutableStateOf<RoastPersistedSession?>(null)
     private var chargeTemperatureDropDetector: ChargeTemperatureDropDetector? = null
-    private var finishInProgress by mutableStateOf(false)
 
     private var profileHydrationFailures: List<ProfileLoadFailure> = emptyList()
     private var profileHydrationFallbackFromId: String? = null
-    private var activeSessionContext: RoastPersistedSession? = null
+    private var activeSessionContext: RoastPersistedSession?
+        get() = roastSessionViewModel.activeSessionContext
+        set(value) { roastSessionViewModel.activeSessionContext = value }
     private var runningProfileSnapshot: DeviceProfile? = null
-    private var eventStore = RoastEventStore()
+    private val eventStore get() = roastSessionViewModel.eventStore
     private var removeRoastSessionObserver: AutoCloseable? = null
     private var activeTransport: BluetoothClassicSppTransport? = null
     private var removeTransportListener: (() -> Unit)? = null
@@ -193,7 +194,14 @@ class ArtisanAppActivity : ComponentActivity() {
     private var selectedDevice: BluetoothDeviceInfo? = null
     private var pollingSession: ModbusPollingSession? = null
     private var pendingExport: ArtisanAlogDocument? = null
-    private val completionRetryState = RoastCompletionRetryState()
+    private val completionRetryState get() = roastSessionViewModel.completionRetryState
+    private val finishInProgress get() = roastSessionViewModel.finishState is RoastFinishState.Saving
+    private val finishNotice: String?
+        get() = when (val state = roastSessionViewModel.finishState) {
+            RoastFinishState.Saving -> "正在完成本機烘焙紀錄…"
+            is RoastFinishState.Failed -> state.message
+            else -> null
+        }
 
     private val drivePreferences by lazy {
         getSharedPreferences("alog-export-destination", MODE_PRIVATE)
@@ -264,6 +272,26 @@ class ArtisanAppActivity : ComponentActivity() {
 
     @androidx.compose.runtime.Composable
     private fun renderCurrentScreen() {
+        val finishState = roastSessionViewModel.finishState
+        LaunchedEffect(finishState) {
+            when (finishState) {
+                is RoastFinishState.Failed -> {
+                    if (roastSession.snapshot().status == RoastSessionStatus.STOPPED) {
+                        chargeTemperatureDropDetector = null
+                    }
+                    screen = ArtisanAppScreen.ROAST_WORKSPACE
+                }
+                is RoastFinishState.Completed -> {
+                    chargeTemperatureDropDetector = null
+                    completedSession = finishState.session
+                    runningProfileSnapshot = null
+                    persistenceNotice = null
+                    recoveryNotice = null
+                    screen = ArtisanAppScreen.ROAST_COMPLETE
+                }
+                else -> Unit
+            }
+        }
         when (screen) {
             ArtisanAppScreen.HOME -> HomeScreen(
                 session = roastSessionState,
@@ -333,7 +361,10 @@ class ArtisanAppActivity : ComponentActivity() {
                     session = session,
                     chartChannels = chartDefinitions(session),
                     exportNotice = exportNotice ?: persistenceNotice,
-                    onBackHome = { screen = ArtisanAppScreen.HOME },
+                    onBackHome = {
+                        roastSessionViewModel.clearCompleted()
+                        screen = ArtisanAppScreen.HOME
+                    },
                     onSaveLocal = ::exportToLocal,
                     onSaveDrive = ::exportToDrive,
                     onShare = ::shareAlog,
@@ -416,6 +447,7 @@ class ArtisanAppActivity : ComponentActivity() {
     }
 
     private fun navigateBack() {
+        if (screen == ArtisanAppScreen.ROAST_COMPLETE) roastSessionViewModel.clearCompleted()
         screen = when (screen) {
             ArtisanAppScreen.HOME -> {
                 finish()
@@ -429,7 +461,7 @@ class ArtisanAppActivity : ComponentActivity() {
 
     private fun openRoastFlow() {
         exportNotice = null
-        if (roastSessionState.status == RoastSessionStatus.RUNNING) {
+        if (roastSessionState.status == RoastSessionStatus.RUNNING || roastSessionViewModel.hasUnfinishedCompletion) {
             screen = ArtisanAppScreen.ROAST_WORKSPACE
         } else {
             prepBeanName = ""
@@ -458,7 +490,7 @@ class ArtisanAppActivity : ComponentActivity() {
             persistenceNotice = "請輸入豆子名稱"
             return
         }
-        if (roastSessionState.status == RoastSessionStatus.RUNNING) {
+        if (roastSessionState.status == RoastSessionStatus.RUNNING || roastSessionViewModel.hasUnfinishedCompletion) {
             screen = ArtisanAppScreen.ROAST_WORKSPACE
             return
         }
@@ -484,9 +516,10 @@ class ArtisanAppActivity : ComponentActivity() {
             channels = channels,
         )
         persistenceNotice = "正在建立本機烘焙紀錄…"
-        backgroundExecutor.execute {
+        roastSessionViewModel.executeJournal {
             val result = journalRepository.begin(persisted)
             runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
                 if (!result.saved) {
                     persistenceNotice = "無法建立本機烘焙紀錄：${result.errorMessage}"
                     return@runOnUiThread
@@ -494,16 +527,12 @@ class ArtisanAppActivity : ComponentActivity() {
                 val session = roastSessionViewModel.newSession()
                 session.restore(candidate)
                 bindRoastSessionObserver()
-                eventStore = RoastEventStore()
-                eventsState = emptyList()
                 activeSessionContext = persisted
                 runningProfileSnapshot = profile
                 chargeTemperatureDropDetector = chargeDetectorFor(channels)
                 completedSession = null
-                completionRetryState.markCompleted()
                 recoveryNotice = null
                 persistenceNotice = null
-                finishNotice = null
                 customEventName = ""
                 monitorState = monitorState.copy(profileName = profile.displayName)
                 screen = ArtisanAppScreen.ROAST_WORKSPACE
@@ -513,45 +542,10 @@ class ArtisanAppActivity : ComponentActivity() {
 
     private fun finishRoast() {
         if (finishInProgress) return
-        val coordinator = RoastFinishCoordinator(
-            session = roastSession,
-            events = eventStore,
+        roastSessionViewModel.finish(
             repository = journalRepository,
-            retryState = completionRetryState,
-            executeInBackground = { task -> backgroundExecutor.execute(task) },
-            executeOnMain = { task -> runOnUiThread(task) },
-        )
-        coordinator.finish(
             timestampMillis = System.currentTimeMillis(),
             temperatureSnapshot = latestTemperatureSnapshot(),
-            onEventsChanged = { eventsState = it },
-            onStateChanged = { state ->
-                when (state) {
-                    RoastFinishState.Saving -> {
-                        finishInProgress = true
-                        finishNotice = "正在完成本機烘焙紀錄…"
-                    }
-                    is RoastFinishState.Failed -> {
-                        finishInProgress = false
-                        if (roastSession.snapshot().status == RoastSessionStatus.STOPPED) {
-                            chargeTemperatureDropDetector = null
-                        }
-                        finishNotice = state.message
-                        screen = ArtisanAppScreen.ROAST_WORKSPACE
-                    }
-                    is RoastFinishState.Completed -> {
-                        finishInProgress = false
-                        chargeTemperatureDropDetector = null
-                        completedSession = state.session
-                        activeSessionContext = state.session
-                        runningProfileSnapshot = null
-                        persistenceNotice = null
-                        finishNotice = null
-                        recoveryNotice = null
-                        screen = ArtisanAppScreen.ROAST_COMPLETE
-                    }
-                }
-            }
         )
     }
 
@@ -559,55 +553,62 @@ class ArtisanAppActivity : ComponentActivity() {
         removeRoastSessionObserver?.close()
         roastSessionState = roastSession.snapshot()
         removeRoastSessionObserver = roastSession.observe(RoastSessionObserver { snapshot ->
-            runOnUiThread { roastSessionState = snapshot }
+            runOnUiThread { if (!isDestroyed) roastSessionState = snapshot }
         })
     }
 
     private fun restoreRunningSession() {
-        backgroundExecutor.execute {
-            val persisted = runCatching { journalRepository.loadRunning() }.getOrNull() ?: return@execute
-            val persistedProfile = runCatching { DeviceProfileJsonCodec.parse(persisted.profileSnapshotJson) }.getOrNull()
+        val retained = activeSessionContext
+        if (retained != null && roastSession.snapshot().status != RoastSessionStatus.IDLE) {
+            restoreSessionUi(retained, wasIdle = false)
+            return
+        }
+        roastSessionViewModel.executeJournal {
+            val persisted = runCatching { journalRepository.loadRunning() }.getOrNull() ?: return@executeJournal
             runOnUiThread {
-                val wasIdle = roastSession.snapshot().status == RoastSessionStatus.IDLE
-                if (wasIdle) {
-                    roastSession.restore(persisted.snapshot)
-                    bindRoastSessionObserver()
-                } else if (roastSession.snapshot().sessionId != persisted.sessionId) {
-                    persistenceNotice = "偵測到另一筆未完成烘焙：${persisted.beanName}"
+                if (isDestroyed) return@runOnUiThread
+                val wasIdle = try {
+                    roastSessionViewModel.restoreRunningSessionIfIdle(persisted)
+                } catch (error: IllegalArgumentException) {
+                    persistenceNotice = error.message
                     return@runOnUiThread
                 }
-                eventStore = RoastEventStore().also { it.restore(persisted.events) }
-                eventsState = persisted.events
-                completionRetryState.markCompleted()
-                activeSessionContext = persisted
-                chargeTemperatureDropDetector = if (
-                    eventsState.any { it.type.id == RoastEventTypes.CHARGE.id }
-                ) {
-                    null
-                } else {
-                    chargeDetectorFor(persisted.channels)
-                }
-                val pendingChargeSample = chargeTemperatureDropDetector?.let { detector ->
-                    persisted.snapshot.samples.firstNotNullOfOrNull(detector::observe)
-                }
-                runningProfileSnapshot = persistedProfile
-                selectedDeviceAddress = selectedDeviceAddress ?: persisted.device.address
-                recoveryNotice = if (wasIdle) "已恢復未完成烘焙：${persisted.beanName}" else null
-                persistedProfile?.let { profile ->
-                    monitorState = monitorState.copy(
-                        profileName = profile.displayName,
-                        channels = profile.channels.mapIndexed(::initialChannelState),
-                    )
-                }
-                refreshDevices()
-                pendingChargeSample?.let { sample ->
-                    addRoastEvent(
-                        type = RoastEventTypes.CHARGE,
-                        timestampMillis = sample.timestampMillis,
-                        temperatureSnapshot = temperatureSnapshot(sample),
-                    )
-                }
+                if (wasIdle) bindRoastSessionObserver()
+                restoreSessionUi(activeSessionContext ?: persisted, wasIdle)
             }
+        }
+    }
+
+    private fun restoreSessionUi(persisted: RoastPersistedSession, wasIdle: Boolean) {
+        val persistedProfile = runCatching { DeviceProfileJsonCodec.parse(persisted.profileSnapshotJson) }.getOrNull()
+        val current = roastSession.snapshot()
+        chargeTemperatureDropDetector = if (
+            current.status != RoastSessionStatus.RUNNING ||
+            eventsState.any { it.type.id == RoastEventTypes.CHARGE.id }
+        ) {
+            null
+        } else {
+            chargeDetectorFor(persisted.channels)
+        }
+        val pendingChargeSample = chargeTemperatureDropDetector?.let { detector ->
+            current.samples.firstNotNullOfOrNull(detector::observe)
+        }
+        runningProfileSnapshot = persistedProfile
+        selectedDeviceAddress = selectedDeviceAddress ?: persisted.device.address
+        recoveryNotice = if (wasIdle) "已恢復未完成烘焙：${persisted.beanName}" else null
+        persistedProfile?.let { profile ->
+            monitorState = monitorState.copy(
+                profileName = profile.displayName,
+                channels = profile.channels.mapIndexed(::initialChannelState),
+            )
+        }
+        refreshDevices()
+        pendingChargeSample?.let { sample ->
+            addRoastEvent(
+                type = RoastEventTypes.CHARGE,
+                timestampMillis = sample.timestampMillis,
+                temperatureSnapshot = temperatureSnapshot(sample),
+            )
         }
     }
 
@@ -628,7 +629,7 @@ class ArtisanAppActivity : ComponentActivity() {
             )
             eventsState = eventStore.snapshot()
             val sessionId = requireNotNull(roastSessionState.sessionId)
-            backgroundExecutor.execute {
+            roastSessionViewModel.executeJournal {
                 val result = journalRepository.upsertEvent(sessionId, event)
                 if (!result.saved) {
                     runOnUiThread { persistenceNotice = "事件已記錄，但本機保存失敗：${result.errorMessage}" }
@@ -1045,6 +1046,7 @@ class ArtisanAppActivity : ComponentActivity() {
     }
 
     private fun renderSample(sample: ModbusSample, device: BluetoothDeviceInfo) {
+        if (isDestroyed) return
         val profile = effectiveProfile()
         val channels = profile.channels.mapIndexed { index, channel ->
             val reading = sample.readings.firstOrNull { it.channelId == channel.id }
@@ -1084,7 +1086,7 @@ class ArtisanAppActivity : ComponentActivity() {
                 crcValid = sample.debug.crcValid,
                 error = sample.debug.lastError,
             )
-            backgroundExecutor.execute {
+            roastSessionViewModel.executeJournal {
                 val result = journalRepository.appendSample(sessionId, sessionSample, debug)
                 if (!result.saved) {
                     runOnUiThread {
