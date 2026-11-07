@@ -44,11 +44,14 @@ fun HomeScreen(
     onHistory: () -> Unit,
     onSettings: () -> Unit,
     connectionState: MonitorConnectionUiState = MonitorConnectionUiState.DISCONNECTED,
+    completionPending: Boolean = false,
+    completionSaving: Boolean = false,
 ) {
     val colors = ArtisanTheme.colors
     val spacing = ArtisanTheme.tokens.spacing
     val running = session.status == RoastSessionStatus.RUNNING
-    val roastAction = stringResource(if (running) R.string.home_resume else R.string.home_start)
+    val returnToRoast = running || completionPending || completionSaving
+    val roastAction = stringResource(if (returnToRoast) R.string.home_resume else R.string.home_start)
     val settingsLabel = stringResource(R.string.home_settings)
     Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -85,16 +88,20 @@ fun HomeScreen(
                     Column(Modifier.padding(spacing.screen),
                         verticalArrangement = Arrangement.spacedBy(spacing.screen)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(if (running) R.string.home_live else R.string.home_workspace),
+                            Text(stringResource(if (returnToRoast) R.string.home_live else R.string.home_workspace),
                                 style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                             HomeSymbol(HomeSymbolKind.ROAST, ink, Modifier.size(48.dp))
                         }
                         Text(
-                            if (running) session.beanName.orEmpty().ifBlank { stringResource(R.string.home_live) }
+                            if (returnToRoast) session.beanName.orEmpty().ifBlank { stringResource(R.string.home_live) }
                             else stringResource(R.string.home_headline),
                             style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Medium),
                         )
-                        if (running) {
+                        if (completionSaving) {
+                            Text("正在保存烘焙紀錄", style = MaterialTheme.typography.bodyMedium)
+                        } else if (completionPending) {
+                            Text("烘焙紀錄等待重試保存", style = MaterialTheme.typography.bodyMedium)
+                        } else if (running) {
                             Text(stringResource(R.string.home_recording), style = MaterialTheme.typography.bodyMedium)
                         } else if (session.status == RoastSessionStatus.STOPPED) {
                             Text(stringResource(R.string.home_previous_complete), style = MaterialTheme.typography.bodyMedium)

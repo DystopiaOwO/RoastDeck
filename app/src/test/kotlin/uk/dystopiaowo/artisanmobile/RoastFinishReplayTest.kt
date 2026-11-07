@@ -9,9 +9,11 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uk.dystopiaowo.artisanmobile.recording.PendingJournalWrites
+import uk.dystopiaowo.artisanmobile.recording.RoastStartGuard
 import uk.dystopiaowo.artisanmobile.roast.ChargeTemperatureDropDetector
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelReading
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole
@@ -33,7 +35,6 @@ import uk.dystopiaowo.artisanmobile.roast.RoastSessionSaveResult
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 import uk.dystopiaowo.artisanmobile.roast.RoastTimeSource
-import uk.dystopiaowo.artisanmobile.ui.roast.RoastSessionViewModel
 
 class RoastFinishReplayTest {
     @Test
@@ -172,173 +173,259 @@ class RoastFinishReplayTest {
         assertEquals(drop, completed.events.single { it.type == RoastEventTypes.DROP })
     }
 
-    // These scenarios inject synthetic failures and simulate Activity recreation with a retained
-    // ViewModelStore; the samples and events themselves come from the unmodified real .alog.
     @Test
-    fun syntheticActivityRecreationAfterDropWriteKeepsCompletionQueueAlive() {
-        val replay = RetainedReplay()
-        replay.finish()
-        replay.finish() // A second tap while saving must not enqueue another Drop.
-        replay.drainSamples()
-        replay.io.runNext() // Drop persisted; its main-thread continuation has not run yet.
-
-        val recreated = replay.attach()
-        assertSame(replay.owner, recreated)
-        assertTrue(recreated.finishState is RoastFinishState.Saving)
+    fun syntheticScreenClearedAfterDropWriteCannotInterruptProcessCompletion() {
+        val replay = ProcessReplay()
+        replay.queueSamples(replay.fixture.samples)
+        replay.drainSamples(replay.fixture.samples.size)
+        val oldStore = ViewModelStore()
+        val oldScreen = replay.attach(oldStore)
+        oldScreen.finish(replay.drop.timestampMillis, replay.drop.temperatureSnapshot)
+        oldScreen.finish(replay.drop.timestampMillis, replay.drop.temperatureSnapshot)
+        replay.io.runNext() // Drop persisted; continuation is waiting on the main queue.
+        oldStore.clear()
+        val newStore = ViewModelStore()
+        val newScreen = replay.attach(newStore)
+        assertNotSame(oldScreen, newScreen)
+        assertTrue(oldScreen.cleared)
+        assertTrue(newScreen.state is RoastFinishState.Saving)
         assertFalse(replay.io.isShutdown)
         replay.runMain()
         replay.io.runNext()
+        assertTrue(replay.foregroundActive)
         replay.runMain()
 
-        replay.assertCompleted(recreated)
+        val completed = (newScreen.state as RoastFinishState.Completed).session
+        assertEquals(replay.fixture.samples, completed.snapshot.samples)
+        assertEquals(replay.fixture.events, completed.events)
         assertEquals(1, replay.journal.dropWriteCalls)
         assertEquals(1, replay.journal.finishCalls)
-        replay.store.clear()
+        assertEquals(listOf("recording-stopped", "service-stopped"), replay.lifecycle)
+        newStore.clear()
     }
 
     @Test
-    fun syntheticDropFailureSurvivesActivityRecreationAndRetriesOriginalEvent() {
-        val replay = RetainedReplay()
-        replay.drainSamples()
+    fun syntheticFailedDropSurvivesClearedViewModelStoreAndNewScreenOwner() {
+        val replay = ProcessReplay()
+        replay.queueSamples(replay.fixture.samples)
+        replay.drainSamples(replay.fixture.samples.size)
+        val oldStore = ViewModelStore()
+        val oldScreen = replay.attach(oldStore)
         replay.journal.failNextDropWrites = 1
-        replay.finish()
+        oldScreen.finish(replay.drop.timestampMillis, replay.drop.temperatureSnapshot)
         replay.io.runNext()
+        replay.runMain()
+        assertTrue((oldScreen.state as RoastFinishState.Failed).message.contains("出豆事件保存失敗"))
+        assertEquals(RoastSessionStatus.RUNNING, replay.session.snapshot().status)
+        assertEquals(replay.drop, replay.events.snapshot().single { it.type == RoastEventTypes.DROP })
+        assertTrue(replay.foregroundActive)
+
+        // Synthetic user event after the failed Drop advances the event number before navigation.
+        val custom = replay.addCustomEvent(replay.drop.timestampMillis + 100L)
+        replay.io.runNext()
+        oldStore.clear() // The first screen owner is really cleared in this host simulation.
+        val newStore = ViewModelStore()
+        val newScreen = replay.attach(newStore)
+        assertNotSame(oldScreen, newScreen)
+        assertTrue(oldScreen.cleared)
+        assertTrue(newScreen.state is RoastFinishState.Failed)
+        assertTrue(replay.guard.returnToExistingSession)
+        assertEquals(replay.drop, newScreen.events.single { it.type == RoastEventTypes.DROP })
+        assertEquals(custom, newScreen.events.single { it.type.id.startsWith("custom:") })
+
+        newScreen.finish(replay.drop.timestampMillis + 10_000L, null)
+        replay.io.runNext()
+        assertEquals(RoastSessionStatus.RUNNING, replay.session.snapshot().status)
+        replay.runMain()
+        assertEquals(RoastSessionStatus.STOPPED, replay.session.snapshot().status)
+        assertTrue(replay.foregroundActive)
+        replay.io.runNext()
+        assertTrue(replay.foregroundActive) // Even a committed transaction is not a verified read.
         replay.runMain()
 
-        val recreated = replay.attach()
-        assertSame(replay.owner, recreated)
-        assertTrue((recreated.finishState as RoastFinishState.Failed).message.contains("出豆事件保存失敗"))
-        assertEquals(RoastSessionStatus.RUNNING, recreated.session.snapshot().status)
-        assertFalse(recreated.restoreRunningSessionIfIdle(replay.journal.loadRunning()!!))
-        assertEquals(replay.drop, recreated.eventsState.single { it.type == RoastEventTypes.DROP })
-
-        // Retry with a later requested time; the original recorded Drop remains authoritative.
-        recreated.finish(replay.journal, replay.drop.timestampMillis + 1_000L, null)
-        replay.io.runNext()
-        replay.runMain()
-        replay.io.runNext()
-        replay.runMain()
-        replay.assertCompleted(recreated)
+        val completed = (newScreen.state as RoastFinishState.Completed).session
+        assertEquals(replay.fixture.samples, completed.snapshot.samples)
+        assertEquals(replay.drop, completed.events.single { it.type == RoastEventTypes.DROP })
+        assertEquals(1, completed.events.count { it.type == RoastEventTypes.DROP })
+        assertEquals(1, completed.events.count { it.id == custom.id })
         assertEquals(2, replay.journal.dropWriteCalls)
         assertEquals(1, replay.journal.finishCalls)
-        replay.store.clear()
+        assertFalse(replay.foregroundActive)
+        assertEquals(listOf("recording-stopped", "service-stopped"), replay.lifecycle)
+        newStore.clear()
     }
 
     @Test
-    fun syntheticFinishFailureSurvivesActivityRecreationAndRetriesStoppedSession() {
-        val replay = RetainedReplay()
-        replay.drainSamples()
-        replay.journal.failNextFinish = true
-        replay.finish()
-        replay.io.runNext()
+    fun syntheticPendingSampleFailureDrainsBeforeDropAndPreventsLateWrites() {
+        val replay = ProcessReplay()
+        val screenStore = ViewModelStore()
+        val screen = replay.attach(screenStore)
+        val beforeLast = replay.fixture.samples.dropLast(1)
+        replay.journal.failSamples = true
+        replay.queueSamples(beforeLast)
+        replay.drainSamples(beforeLast.size)
+        screen.finish(replay.drop.timestampMillis, replay.drop.temperatureSnapshot)
+        replay.io.runNext() // Existing sample backlog blocks the Drop write.
         replay.runMain()
-        replay.io.runNext()
-        replay.runMain()
+        assertEquals(0, replay.journal.dropWriteCalls)
+        assertEquals(0, replay.journal.finishCalls)
+        assertEquals(RoastSessionStatus.RUNNING, replay.session.snapshot().status)
+        assertTrue(replay.writes.hasPending)
+        assertTrue(replay.foregroundActive)
 
-        val recreated = replay.attach()
-        assertSame(replay.owner, recreated)
-        assertTrue((recreated.finishState as RoastFinishState.Failed).message.contains("完成保存失敗"))
-        assertEquals(RoastSessionStatus.STOPPED, recreated.session.snapshot().status)
-        assertTrue(recreated.hasUnfinishedCompletion)
-        assertFalse(recreated.restoreRunningSessionIfIdle(replay.journal.loadRunning()!!))
-        assertTrue(recreated.hasUnfinishedCompletion)
-        assertEquals(replay.drop, recreated.eventsState.single { it.type == RoastEventTypes.DROP })
-
-        replay.finish(recreated)
-        replay.io.runNext()
-        replay.runMain()
-        replay.assertCompleted(recreated)
+        replay.journal.failSamples = false
+        screen.finish(replay.drop.timestampMillis + 1_000L, null)
+        replay.io.runNext() // Drain earlier samples, then persist the original Drop.
         assertEquals(1, replay.journal.dropWriteCalls)
-        assertEquals(2, replay.journal.finishCalls)
-        replay.store.clear()
+        replay.queueSamples(listOf(replay.fixture.samples.last())) // Accepted before the main continuation freezes the session.
+        replay.runMain()
+        replay.io.runNext() // Last queued sample precedes the completion transaction.
+        replay.io.runNext()
+        replay.runMain()
+        val completed = (screen.state as RoastFinishState.Completed).session
+        assertEquals(replay.fixture.samples, completed.snapshot.samples)
+        assertEquals(replay.fixture.events, completed.events)
+        assertEquals(1, replay.journal.finishCalls)
+        assertFalse(replay.writes.hasPending)
+        assertTrue(replay.writes.flush().saved) // A stale retry callback has no writes after STOPPED.
+        assertEquals(replay.fixture.samples, replay.journal.record!!.snapshot.samples)
+        assertEquals(1, replay.journal.record!!.events.count { it.type == RoastEventTypes.DROP })
+        val operations = replay.journal.operations
+        assertTrue(operations.indexOf("drop") < operations.lastIndexOf("sample"))
+        assertTrue(operations.lastIndexOf("sample") < operations.indexOf("finish"))
+        assertTrue(operations.indexOf("finish") < operations.lastIndexOf("load"))
+        assertEquals(listOf("recording-stopped", "service-stopped"), replay.lifecycle)
+        screenStore.clear()
     }
 
     @Test
-    fun syntheticLoadFailureAfterCommittedFinishReloadsWithoutFinishingAgain() {
-        listOf(false, true).forEach { throws ->
-            val replay = RetainedReplay()
-            replay.drainSamples()
-            replay.journal.failNextLoadWithNull = !throws
-            replay.journal.throwNextLoad = throws
-            replay.finish()
-            replay.io.runNext()
-            replay.runMain()
-            replay.io.runNext()
-            replay.runMain()
+    fun syntheticSampleFailureAfterDropRetainsStoppedSessionUntilQueueRecovers() {
+        val replay = ProcessReplay()
+        val beforeLast = replay.fixture.samples.dropLast(1)
+        replay.queueSamples(beforeLast)
+        replay.drainSamples(beforeLast.size)
+        val oldStore = ViewModelStore()
+        val oldScreen = replay.attach(oldStore)
+        oldScreen.finish(replay.drop.timestampMillis, replay.drop.temperatureSnapshot)
+        replay.io.runNext() // The Drop is committed while the session is still RUNNING.
+        replay.journal.failSamples = true
+        replay.queueSamples(listOf(replay.fixture.samples.last()))
+        replay.runMain() // Freeze the session and enqueue completion behind that sample.
+        replay.io.runNext() // The last sample fails and remains in the production queue.
+        replay.io.runNext() // Completion must fail before attempting the transaction.
+        replay.runMain()
+        assertTrue(oldScreen.state is RoastFinishState.Failed)
+        assertEquals(RoastSessionStatus.STOPPED, replay.session.snapshot().status)
+        assertTrue(replay.retry.isPending)
+        assertTrue(replay.writes.hasPending)
+        assertTrue(replay.foregroundActive)
+        assertEquals(0, replay.journal.finishCalls)
 
-            val recreated = replay.attach()
-            assertSame(replay.owner, recreated)
-            assertTrue((recreated.finishState as RoastFinishState.Failed).message.contains("完成保存失敗"))
-            assertTrue(recreated.hasUnfinishedCompletion)
-            assertEquals(RoastSessionStatus.STOPPED, replay.journal.record!!.snapshot.status)
+        oldStore.clear()
+        val newStore = ViewModelStore()
+        val newScreen = replay.attach(newStore)
+        assertNotSame(oldScreen, newScreen)
+        assertTrue(replay.guard.returnToExistingSession)
+        replay.journal.failSamples = false
+        newScreen.finish(replay.drop.timestampMillis + 1_000L, null)
+        replay.io.runNext()
+        assertTrue(replay.foregroundActive)
+        replay.runMain()
+        val completed = (newScreen.state as RoastFinishState.Completed).session
+        assertEquals(replay.fixture.samples, completed.snapshot.samples)
+        assertEquals(replay.fixture.events, completed.events)
+        assertEquals(1, replay.journal.dropWriteCalls)
+        assertEquals(1, replay.journal.finishCalls)
+        assertFalse(replay.writes.hasPending)
+        assertFalse(replay.foregroundActive)
+        newStore.clear()
+    }
 
-            // A second failed load must also remain retryable and never rerun finish.
-            replay.journal.failNextLoadWithNull = true
-            replay.finish(recreated)
+    @Test
+    fun syntheticCompletionOrReloadFailureSurvivesNewScreenUntilVerified() {
+        listOf("finish", "load-null", "load-throw").forEach { failure ->
+            val replay = ProcessReplay()
+            replay.queueSamples(replay.fixture.samples)
+            replay.drainSamples(replay.fixture.samples.size)
+            val oldStore = ViewModelStore()
+            val oldScreen = replay.attach(oldStore)
+            when (failure) {
+                "finish" -> replay.journal.failNextFinish = true
+                "load-null" -> replay.journal.failNextLoadWithNull = true
+                else -> replay.journal.throwNextLoad = true
+            }
+            oldScreen.finish(replay.drop.timestampMillis, replay.drop.temperatureSnapshot)
             replay.io.runNext()
             replay.runMain()
-            assertTrue(recreated.finishState is RoastFinishState.Failed)
-            assertEquals(1, replay.journal.finishCalls)
-            replay.finish(recreated)
             replay.io.runNext()
             replay.runMain()
-
-            replay.assertCompleted(recreated)
+            assertTrue(oldScreen.state is RoastFinishState.Failed)
+            assertTrue(replay.retry.isPending)
+            assertTrue(replay.guard.returnToExistingSession)
+            assertTrue(replay.foregroundActive)
+            oldStore.clear()
+            val newStore = ViewModelStore()
+            val newScreen = replay.attach(newStore)
+            assertNotSame(oldScreen, newScreen)
+            assertTrue(newScreen.state is RoastFinishState.Failed)
+            assertTrue(replay.guard.returnToExistingSession)
+            if (failure != "finish") {
+                replay.journal.failNextLoadWithNull = true
+                newScreen.finish(replay.drop.timestampMillis + 1_000L, null)
+                replay.io.runNext()
+                replay.runMain()
+                assertTrue(newScreen.state is RoastFinishState.Failed)
+                assertTrue(replay.foregroundActive)
+                assertEquals(1, replay.journal.finishCalls)
+            }
+            newScreen.finish(replay.drop.timestampMillis + 1_000L, null)
+            replay.io.runNext()
+            assertTrue(replay.foregroundActive)
+            replay.runMain()
+            val completed = (newScreen.state as RoastFinishState.Completed).session
+            assertEquals(replay.fixture.samples, completed.snapshot.samples)
+            assertEquals(replay.fixture.events, completed.events)
+            assertEquals(if (failure == "finish") 2 else 1, replay.journal.finishCalls)
             assertEquals(1, replay.journal.dropWriteCalls)
-            assertEquals(1, replay.journal.finishCalls)
-            replay.store.clear()
+            assertFalse(replay.foregroundActive)
+            newStore.clear()
         }
     }
 
     @Test
-    fun syntheticIncompleteCommittedRecordIsNotMistakenForSuccessfulRetry() {
-        val replay = RetainedReplay()
-        replay.drainSamples()
+    fun syntheticIncompleteCommittedRecordDoesNotStopServiceOrMasqueradeAsComplete() {
+        val replay = ProcessReplay()
+        replay.queueSamples(replay.fixture.samples)
+        replay.drainSamples(replay.fixture.samples.size)
+        val store = ViewModelStore()
+        val screen = replay.attach(store)
         replay.journal.failNextLoadWithNull = true
-        replay.finish()
+        screen.finish(replay.drop.timestampMillis, replay.drop.temperatureSnapshot)
         replay.io.runNext()
         replay.runMain()
         replay.io.runNext()
         replay.runMain()
 
-        val completeRecord = replay.journal.record!!
-        replay.journal.record = completeRecord.copy(
-            snapshot = completeRecord.snapshot.copy(samples = completeRecord.snapshot.samples.dropLast(1)),
-        )
-        val recreated = replay.attach()
-        replay.finish(recreated)
+        val complete = replay.journal.record!!
+        replay.journal.record = complete.copy(snapshot = complete.snapshot.copy(samples = complete.snapshot.samples.dropLast(1)))
+        screen.finish(replay.drop.timestampMillis + 1_000L, null)
         replay.io.runNext()
         replay.runMain()
-        assertTrue((recreated.finishState as RoastFinishState.Failed).message.contains("內容不一致"))
-        assertTrue(recreated.hasUnfinishedCompletion)
+        assertTrue((screen.state as RoastFinishState.Failed).message.contains("內容不一致"))
+        assertTrue(replay.retry.isPending)
+        assertTrue(replay.foregroundActive)
         assertEquals(1, replay.journal.finishCalls)
 
-        // A later intact read may complete without a second write.
-        replay.journal.record = completeRecord
-        replay.finish(recreated)
+        replay.journal.record = complete
+        screen.finish(replay.drop.timestampMillis + 1_000L, null)
         replay.io.runNext()
         replay.runMain()
-        replay.assertCompleted(recreated)
+        val saved = (screen.state as RoastFinishState.Completed).session
+        assertEquals(replay.fixture.samples, saved.snapshot.samples)
+        assertEquals(replay.fixture.events, saved.events)
         assertEquals(1, replay.journal.finishCalls)
-        replay.store.clear()
-    }
-
-    @Test
-    fun syntheticClearedOwnerDefersExecutorShutdownUntilCompletion() {
-        val replay = RetainedReplay()
-        replay.drainSamples()
-        replay.finish()
-        replay.io.runNext()
-        replay.store.clear()
-        assertFalse(replay.io.isShutdown)
-        replay.runMain()
-        replay.io.runNext()
-        replay.runMain()
-
-        replay.assertCompleted(replay.owner)
-        assertTrue(replay.io.isShutdown)
-        assertEquals(1, replay.journal.dropWriteCalls)
-        assertEquals(1, replay.journal.finishCalls)
+        assertFalse(replay.foregroundActive)
+        store.clear()
     }
 
     private data class Fixture(
@@ -499,65 +586,114 @@ class RoastFinishReplayTest {
         fun hasPendingBackgroundWork() = background.isNotEmpty()
     }
 
-    private class RetainedReplay {
+    /** Host stand-in for process lifetime; uses the production coordinator, queue and guard. */
+    private class ProcessReplay {
         val fixture = Fixture.read()
         val drop = fixture.events.single { it.type == RoastEventTypes.DROP }
         val io = ControlledExecutor()
         private val main = ArrayDeque<() -> Unit>()
-        val store = ViewModelStore()
-        private val factory = object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                RoastSessionViewModel(io) { main.addLast(it) } as T
-        }
-        val owner = attach()
         val journal = TestJournal()
+        val session = RoastSession(RoastTimeSource { fixture.endTimeMillis })
+        val events = RoastEventStore()
+        val retry = RoastCompletionRetryState()
+        val writes = PendingJournalWrites(journal, fixture.sessionId, 0)
+        val lifecycle = mutableListOf<String>()
+        var foregroundActive = true
+        var state: RoastFinishState? = null
+        private val listeners = linkedSetOf<(RoastFinishState?, List<RoastEvent>) -> Unit>()
+        val guard = RoastStartGuard(
+            sessionStatus = { session.snapshot().status },
+            completionInProgress = { state is RoastFinishState.Saving },
+            completionPending = { retry.isPending },
+            foregroundInUse = { foregroundActive },
+            stopForeground = { foregroundActive = false },
+        )
 
         init {
-            val initial = RoastSession().start(
-                RoastProfileMetadata("olomo", "fixture"),
-                fixture.startTimeMillis,
-                fixture.sessionId,
-                fixture.beanName,
+            val snapshot = session.start(
+                RoastProfileMetadata("olomo", "fixture"), fixture.startTimeMillis, fixture.sessionId, fixture.beanName,
             )
-            val persisted = RoastPersistedSession(
+            assertTrue(journal.begin(RoastPersistedSession(
                 sessionId = fixture.sessionId,
                 beanName = fixture.beanName,
-                snapshot = initial,
+                snapshot = snapshot,
                 device = RoastDeviceSnapshot(fixture.deviceName, null),
                 profileSnapshotJson = "{}",
                 channels = listOf(
                     RoastSessionChannelSnapshot("channel-1", "°C", RoastChannelSemanticRole.BT, ordinal = 0),
                     RoastSessionChannelSnapshot("channel-2", "°C", RoastChannelSemanticRole.ET, ordinal = 1),
                 ),
-            )
-            assertTrue(journal.begin(persisted).saved)
-            assertTrue(owner.restoreRunningSessionIfIdle(persisted))
+            )).saved)
             val beforeDrop = fixture.events.filterNot { it.type == RoastEventTypes.DROP }
-            owner.eventStore.restore(beforeDrop)
-            owner.eventsState = owner.eventStore.snapshot()
+            events.restore(beforeDrop)
             journal.seedEvents(beforeDrop)
-            fixture.samples.forEach { sample ->
-                val accepted = owner.session.accept(RoastSample(sample.timestampMillis, sample.readings)).latestSample!!
+        }
+
+        fun queueSamples(samples: List<RoastSessionSample>) {
+            samples.forEach { sample ->
+                val accepted = session.accept(RoastSample(sample.timestampMillis, sample.readings)).latestSample!!
                 assertEquals(sample, accepted)
-                owner.executeJournal { assertTrue(journal.appendSample(fixture.sessionId, accepted).saved) }
+                io.execute { writes.append(accepted, RoastSampleDebugSnapshot()) }
             }
         }
 
-        fun attach(): RoastSessionViewModel = ViewModelProvider(store, factory)[RoastSessionViewModel::class.java]
-        fun finish(viewModel: RoastSessionViewModel = owner) =
-            viewModel.finish(journal, drop.timestampMillis, drop.temperatureSnapshot)
-        fun drainSamples() = repeat(fixture.samples.size) { io.runNext() }
+        fun drainSamples(count: Int) = repeat(count) { io.runNext() }
         fun runMain() = main.removeFirst().invoke()
 
-        fun assertCompleted(viewModel: RoastSessionViewModel) {
-            val saved = (viewModel.finishState as RoastFinishState.Completed).session
-            assertEquals(fixture.samples, saved.snapshot.samples)
-            assertEquals(fixture.events, saved.events)
-            assertEquals(1, saved.events.count { it.type == RoastEventTypes.DROP })
-            assertEquals(RoastSessionStatus.STOPPED, saved.snapshot.status)
-            assertFalse(viewModel.hasUnfinishedCompletion)
+        fun addCustomEvent(timestamp: Long): RoastEvent {
+            val event = events.addEvent(session.snapshot(), RoastEventTypes.custom("synthetic", "模擬自訂事件"), timestamp)
+            io.execute { writes.upsert(event) }
+            notifyListeners()
+            return event
         }
+
+        fun finish(timestamp: Long, temperatures: RoastEventTemperatureSnapshot?) {
+            if (state is RoastFinishState.Saving) return
+            RoastFinishCoordinator(
+                session, events, journal, retry,
+                executeInBackground = { io.execute(it) },
+                executeOnMain = { main.addLast(it) },
+                writeDrop = { _, event -> writes.writeDrop(event) },
+                finishJournal = { _, snapshot, expectedEvents -> writes.finish(snapshot, expectedEvents) },
+                onSessionStopped = { lifecycle += "recording-stopped" },
+            ).finish(
+                timestamp, temperatures,
+                onEventsChanged = { notifyListeners() },
+                onStateChanged = { next ->
+                    state = next
+                    if (next is RoastFinishState.Completed) {
+                        foregroundActive = false
+                        lifecycle += "service-stopped"
+                    }
+                    notifyListeners()
+                },
+            )
+        }
+
+        fun attach(store: ViewModelStore): ProcessScreenModel {
+            val factory = object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T = ProcessScreenModel(this@ProcessReplay) as T
+            }
+            return ViewModelProvider(store, factory)[ProcessScreenModel::class.java]
+        }
+
+        fun listen(listener: (RoastFinishState?, List<RoastEvent>) -> Unit): () -> Unit {
+            listeners += listener
+            listener(state, events.snapshot())
+            return { listeners -= listener }
+        }
+
+        private fun notifyListeners() = listeners.toList().forEach { it(state, events.snapshot()) }
+    }
+
+    private class ProcessScreenModel(private val process: ProcessReplay) : ViewModel() {
+        var state: RoastFinishState? = null
+        var events: List<RoastEvent> = emptyList()
+        var cleared = false
+        private val detach = process.listen { next, timeline -> state = next; events = timeline }
+        fun finish(timestamp: Long, temperatures: RoastEventTemperatureSnapshot?) = process.finish(timestamp, temperatures)
+        override fun onCleared() { cleared = true; detach(); super.onCleared() }
     }
 
     private class ControlledExecutor : AbstractExecutorService() {
@@ -582,6 +718,7 @@ class RoastFinishReplayTest {
 
     private class TestJournal : RoastJournalRepository {
         var record: RoastPersistedSession? = null
+        var failSamples = false
         var failNextDropWrites = 0
         var throwNextDropWrite = false
         var failNextFinish = false
@@ -589,6 +726,7 @@ class RoastFinishReplayTest {
         var throwNextLoad = false
         var dropWriteCalls = 0
         var finishCalls = 0
+        val operations = mutableListOf<String>()
 
         override fun begin(session: RoastPersistedSession): RoastSessionSaveResult {
             record = session
@@ -600,6 +738,8 @@ class RoastFinishReplayTest {
             sample: RoastSessionSample,
             debug: RoastSampleDebugSnapshot?,
         ): RoastSessionSaveResult {
+            operations += "sample"
+            if (failSamples) return RoastSessionSaveResult(sessionId, false, "模擬樣本寫入失敗")
             val current = requireNotNull(record)
             assertEquals(RoastSessionStatus.RUNNING, current.snapshot.status)
             record = current.copy(
@@ -607,6 +747,7 @@ class RoastFinishReplayTest {
                     samples = current.snapshot.samples + sample,
                     elapsedMillis = sample.elapsedMillis,
                 ),
+                sampleDebug = current.sampleDebug + (current.snapshot.samples.size to (debug ?: RoastSampleDebugSnapshot())),
             )
             return saved(sessionId)
         }
@@ -617,6 +758,7 @@ class RoastFinishReplayTest {
 
         override fun upsertEvent(sessionId: String, event: RoastEvent): RoastSessionSaveResult {
             if (event.type == RoastEventTypes.DROP) {
+                operations += "drop"
                 dropWriteCalls++
                 if (throwNextDropWrite) {
                     throwNextDropWrite = false
@@ -639,6 +781,7 @@ class RoastFinishReplayTest {
             expectedEvents: List<RoastEvent>,
         ): RoastSessionSaveResult {
             finishCalls++
+            operations += "finish"
             if (failNextFinish) {
                 failNextFinish = false
                 return RoastSessionSaveResult(sessionId, false, "模擬完成失敗")
@@ -652,6 +795,7 @@ class RoastFinishReplayTest {
         }
 
         override fun load(sessionId: String): RoastPersistedSession? {
+            operations += "load"
             if (throwNextLoad) {
                 throwNextLoad = false
                 throw IllegalStateException("模擬讀取例外")

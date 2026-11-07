@@ -9,6 +9,7 @@ import uk.dystopiaowo.artisanmobile.roast.RoastJournalRepository
 import uk.dystopiaowo.artisanmobile.roast.RoastPersistedSession
 import uk.dystopiaowo.artisanmobile.roast.RoastSession
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionSaveResult
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 
 internal sealed interface RoastFinishState {
@@ -25,6 +26,9 @@ internal class RoastFinishCoordinator(
     private val retryState: RoastCompletionRetryState,
     private val executeInBackground: (() -> Unit) -> Unit,
     private val executeOnMain: (() -> Unit) -> Unit,
+    private val writeDrop: (String, RoastEvent) -> RoastSessionSaveResult = repository::upsertEvent,
+    private val finishJournal: (String, RoastSessionSnapshot, List<RoastEvent>) -> RoastSessionSaveResult = repository::finish,
+    private val onSessionStopped: () -> Unit = {},
 ) {
     fun finish(
         timestampMillis: Long,
@@ -53,7 +57,7 @@ internal class RoastFinishCoordinator(
 
         executeInBackground {
             val error = try {
-                val result = repository.upsertEvent(sessionId, drop)
+                val result = writeDrop(sessionId, drop)
                 if (result.saved) null else result.errorMessage
             } catch (exception: Exception) {
                 exception.message ?: "未知錯誤"
@@ -63,6 +67,7 @@ internal class RoastFinishCoordinator(
                     onStateChanged(RoastFinishState.Failed("出豆事件保存失敗：$error；請重試"))
                 } else {
                     val stopped = session.stop()
+                    onSessionStopped()
                     saveCompletion(sessionId, stopped, events.snapshot(), false, onStateChanged)
                 }
             }
@@ -89,7 +94,7 @@ internal class RoastFinishCoordinator(
                 if (existing?.snapshot?.status == RoastSessionStatus.STOPPED) {
                     verifyCompleted(existing, stopped, expectedEvents)
                 } else {
-                    val result = repository.finish(sessionId, stopped, expectedEvents)
+                    val result = finishJournal(sessionId, stopped, expectedEvents)
                     if (!result.saved) {
                         failure = result.errorMessage
                         null
