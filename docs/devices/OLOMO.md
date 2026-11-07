@@ -22,7 +22,7 @@ Windows 原廠流程會搜尋名稱格式為：
 OLOMO_15XXXXX
 ```
 
-已知裝置也有連字號名稱，例如 `OLOMO-1519016` 和 `OLOMO-1520008`。因此 OLOMO Profile 使用：
+已知裝置也有連字號名稱，例如 `OLOMO-15XXXXX`（X 代表數字）和 `OLOMO-1520008`。因此 OLOMO Profile 使用：
 
 ```text
 namePrefix = OLOMO
