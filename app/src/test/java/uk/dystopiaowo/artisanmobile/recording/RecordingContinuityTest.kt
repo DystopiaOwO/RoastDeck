@@ -1,6 +1,6 @@
 package uk.dystopiaowo.artisanmobile.recording
 
-import java.io.File
+import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.roundToLong
 import org.junit.Assert.assertEquals
@@ -24,8 +24,8 @@ class RecordingContinuityTest {
     fun realNovember6AlogReplaysItsGapsAndRoastEvents() {
         val replay = replayFixture()
 
-        assertEquals("73949ba1-ae50-4c31-9a8f-8cbf5cb66046", replay.sessionId)
-        assertEquals("OLOMO-1519016", replay.deviceName)
+        assertEquals("00000000-0000-4000-8000-000000000001", replay.sessionId)
+        assertEquals("OLOMO-TEST-DEVICE", replay.deviceName)
         assertEquals(86, replay.inputSamples.size)
         assertEquals(listOf(128.115, 145.83), replay.gapsSeconds)
         assertEquals(listOf("charge", "dry_end", "first_crack_start", "drop"), replay.events.snapshot().map { it.type.id })
@@ -80,8 +80,16 @@ class RecordingContinuityTest {
     }
 
     private fun replayFixtureWithoutRecording(): Replay {
-        val text = File(requireNotNull(javaClass.getResource("/fixtures/2026-11-06-olomo-73949ba1.alog")).toURI())
-            .readText(Charsets.UTF_8)
+        // Real samples and events; device and session identifiers are synthetic.
+        val bytes = requireNotNull(javaClass.getResourceAsStream("/fixtures/olomo-recording-redacted.alog"))
+            .use { it.readBytes() }
+        assertEquals(40_630, bytes.size)
+        assertEquals(
+            "71f0361135773f7ee30ea176a35678fb56ca999dc38f9f2525e66ca9fbf2502b",
+            MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xff) },
+        )
+        val text = bytes.toString(Charsets.UTF_8)
         fun field(pattern: String): String = Regex(pattern).find(text)?.groupValues?.get(1)
             ?: error(".alog fixture is missing $pattern")
         fun numberList(name: String): List<Double> = field("'${Regex.escape(name)}': \\[([^]]*)]")
