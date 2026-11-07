@@ -20,6 +20,7 @@ internal class RecordingContinuity(
     private val hasCharge: () -> Boolean = { false },
     private val hasDrop: () -> Boolean = { false },
     private val onCharge: ((RoastSessionSample) -> Unit)? = null,
+    private val onAcceptedSample: ((RoastSessionSample) -> Unit)? = null,
 ) {
     private var interruptionStart: Long? = null
     private var interruptionReason: String? = null
@@ -99,6 +100,7 @@ internal class RecordingContinuity(
         next.latestSample?.let { accepted ->
             append(accepted, debug)
             if (!hasCharge() && !hasDrop()) chargeDetector?.observe(accepted)?.let { onCharge?.invoke(it) }
+            onAcceptedSample?.invoke(accepted)
         }
     }
 }

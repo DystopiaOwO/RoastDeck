@@ -10,8 +10,10 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uk.dystopiaowo.artisanmobile.recording.AutomaticRoastEvents
 import uk.dystopiaowo.artisanmobile.recording.PendingJournalWrites
 import uk.dystopiaowo.artisanmobile.recording.RecordingContinuity
 import uk.dystopiaowo.artisanmobile.recording.RoastStartGuard
@@ -23,6 +25,7 @@ import uk.dystopiaowo.artisanmobile.roast.RoastDeviceSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastEvent
 import uk.dystopiaowo.artisanmobile.roast.RoastEventStore
 import uk.dystopiaowo.artisanmobile.roast.RoastEventTemperatureSnapshot
+import uk.dystopiaowo.artisanmobile.roast.RoastEventType
 import uk.dystopiaowo.artisanmobile.roast.RoastEventTypes
 import uk.dystopiaowo.artisanmobile.roast.RoastJournalRepository
 import uk.dystopiaowo.artisanmobile.roast.RoastPersistedSession
@@ -38,6 +41,274 @@ import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 import uk.dystopiaowo.artisanmobile.roast.RoastTimeSource
 
 class RoastFinishReplayTest {
+    @Test
+    fun syntheticAutomaticEventsUseAcceptedSamplesAndPreserveNormalDetection() {
+        val replay = SyntheticAutomaticReplay()
+        replay.threshold = 210.0
+        replay.record(2_000L, 200.0)
+        replay.record(5_000L, 195.0)
+        replay.replaceRecorder() // Replays the accepted samples without a screen owner.
+        replay.record(8_000L, 194.0)
+        val charge = replay.events.snapshot().single()
+        assertEquals(RoastEventTypes.CHARGE, charge.type)
+        assertEquals(5_000L, charge.timestampMillis)
+        assertEquals(195.0, charge.temperatureSnapshot!!.values.getValue("bt"), 0.0)
+
+        replay.threshold = 196.0
+        replay.record(11_000L, 197.0)
+        val dry = replay.events.snapshot().single { it.type == RoastEventTypes.DRY_END }
+        assertEquals(11_000L, dry.timestampMillis)
+        assertEquals(197.0, dry.temperatureSnapshot!!.values.getValue("bt"), 0.0)
+        replay.record(14_000L, 198.0)
+        replay.automatic.chargeDetected(replay.session.snapshot().latestSample!!)
+        replay.automatic.sampleAccepted(replay.session.snapshot().latestSample!!)
+        assertEquals(listOf(charge, dry), replay.events.snapshot())
+        replay.io.runAll()
+        assertEquals(listOf(charge, dry), replay.journal.record!!.events)
+    }
+
+    @Test
+    fun syntheticRejectedSamplesCannotCreateDryUsingAnOlderAcceptedTemperature() {
+        val replay = SyntheticAutomaticReplay()
+        replay.threshold = null
+        replay.addManual(RoastEventTypes.CHARGE, 1_500L)
+        replay.record(4_000L, 151.0)
+        replay.threshold = 150.0
+
+        // Both inputs are rejected by the production recorder; the old latest BT must not be reused.
+        replay.record(4_000L, 90.0)
+        replay.record(3_000L, 90.0)
+        assertEquals(listOf(RoastEventTypes.CHARGE), replay.events.snapshot().map { it.type })
+        assertEquals(listOf(4_000L), replay.session.snapshot().samples.map { it.timestampMillis })
+
+        replay.record(5_000L, 150.0)
+        val dry = replay.events.snapshot().single { it.type == RoastEventTypes.DRY_END }
+        assertEquals(5_000L, dry.timestampMillis)
+        assertEquals(150.0, dry.temperatureSnapshot!!.values.getValue("bt"), 0.0)
+        replay.io.runAll()
+        assertEquals(2, replay.journal.record!!.snapshot.samples.size)
+    }
+
+    @Test
+    fun syntheticDryRequiresChargeAndStopsAfterFirstCrack() {
+        val replay = SyntheticAutomaticReplay()
+        replay.record(2_000L, 151.0)
+        assertTrue(replay.events.snapshot().isEmpty())
+        replay.addManual(RoastEventTypes.CHARGE, 2_500L)
+        replay.addManual(RoastEventTypes.FIRST_CRACK_START, 3_000L)
+        replay.record(4_000L, 152.0)
+        assertEquals(
+            listOf(RoastEventTypes.CHARGE, RoastEventTypes.FIRST_CRACK_START),
+            replay.events.snapshot().map { it.type },
+        )
+    }
+
+    @Test
+    fun syntheticDryRequiresAValidBtReadingAndPositiveThreshold() {
+        val replay = SyntheticAutomaticReplay()
+        replay.addManual(RoastEventTypes.CHARGE, 1_500L)
+        replay.recordReadings(2_000L, listOf(RoastChannelReading("bt", 180.0, "°C", error = "模擬錯誤")))
+        replay.recordReadings(3_000L, listOf(RoastChannelReading("et", 190.0, "°C")))
+        replay.recordReadings(4_000L, listOf(RoastChannelReading("bt", null, "°C")))
+        replay.threshold = 0.0
+        replay.record(5_000L, 180.0)
+        assertEquals(listOf(RoastEventTypes.CHARGE), replay.events.snapshot().map { it.type })
+        replay.threshold = 150.0
+        replay.record(6_000L, 150.0)
+        assertEquals(listOf(RoastEventTypes.CHARGE, RoastEventTypes.DRY_END), replay.events.snapshot().map { it.type })
+    }
+
+    @Test
+    fun syntheticChargeAndDryCanFollowTheSameAcceptedSample() {
+        val replay = SyntheticAutomaticReplay()
+        replay.record(2_000L, 200.0)
+        replay.record(5_000L, 195.0)
+        replay.record(8_000L, 194.0)
+        val (charge, dry) = replay.events.snapshot()
+        assertEquals(RoastEventTypes.CHARGE, charge.type)
+        assertEquals(5_000L, charge.timestampMillis)
+        assertEquals(RoastEventTypes.DRY_END, dry.type)
+        assertEquals(8_000L, dry.timestampMillis)
+    }
+
+    @Test
+    fun syntheticDropLifecycleBlocksAutomaticDryAcrossFailuresNavigationAndRetry() {
+        listOf("drop-in-flight", "drop-persisted", "drop-write-failure", "queue-flush-failure", "finish-failure", "readback-failure")
+            .forEach { mode ->
+                val replay = SyntheticAutomaticReplay()
+                val charge = replay.addManual(RoastEventTypes.CHARGE, 1_500L)
+                replay.record(2_000L, 149.0)
+                replay.io.runAll()
+                if (mode == "queue-flush-failure") {
+                    replay.journal.failSamples = true
+                    replay.record(2_500L, 149.0)
+                    replay.io.runAll()
+                    assertTrue(replay.writes.hasPending)
+                }
+                if (mode == "drop-write-failure") replay.journal.failNextDropWrites = 1
+                if (mode == "finish-failure") replay.journal.failNextFinish = true
+                if (mode == "readback-failure") replay.journal.failNextLoadWithNull = true
+
+                val oldStore = ViewModelStore()
+                val oldScreen = replay.attach(oldStore)
+                oldScreen.finish(3_000L, 149.0)
+                oldScreen.finish(9_000L, 99.0) // Repeated taps while saving must not start another attempt.
+                val drop = replay.events.snapshot().single { it.type == RoastEventTypes.DROP }
+                assertEquals("event-2", drop.id)
+                assertEquals(3_000L, drop.timestampMillis)
+                assertEquals(149.0, drop.temperatureSnapshot!!.values.getValue("bt"), 0.0)
+                oldStore.clear() // Host stand-in for a closed screen, not an Android Activity test.
+                val newStore = ViewModelStore()
+                val newScreen = replay.attach(newStore)
+                assertTrue(oldScreen.cleared)
+                assertEquals(drop, newScreen.events.single { it.type == RoastEventTypes.DROP })
+                assertTrue(replay.guard.returnToExistingSession)
+                assertThrows(IllegalStateException::class.java) { replay.guard.checkCanReplaceSession() }
+
+                if (mode == "drop-in-flight") replay.record(4_000L, 151.0)
+                replay.io.runNext() // Drop succeeds, or queue flush / Drop upsert fails.
+                val dropFailed = mode == "drop-write-failure" || mode == "queue-flush-failure"
+                if (dropFailed) {
+                    replay.runMain()
+                    assertTrue(newScreen.state is RoastFinishState.Failed)
+                    assertEquals(RoastSessionStatus.RUNNING, replay.session.snapshot().status)
+                    replay.record(4_000L, 151.0)
+                } else if (mode != "drop-in-flight") {
+                    assertTrue(replay.journal.record!!.events.any { it == drop })
+                    replay.record(4_000L, 151.0) // Drop saved, but the main continuation has not frozen the session.
+                }
+                assertEquals(listOf(charge, drop), replay.events.snapshot())
+                assertTrue(replay.foregroundActive)
+
+                if (dropFailed) {
+                    replay.io.runAll() // The later sample may itself remain queued.
+                    if (mode == "queue-flush-failure") {
+                        // Explicit manual milestones remain legal while RUNNING, even after a failed Drop.
+                        replay.addManual(RoastEventTypes.FIRST_CRACK_START, 4_500L)
+                        replay.addManual(RoastEventTypes.custom("synthetic-note", "模擬補記"), 4_600L)
+                        replay.io.runAll()
+                    }
+                    replay.journal.failSamples = false
+                    newScreen.finish(9_000L, 99.0)
+                    newScreen.finish(10_000L, 98.0)
+                    replay.io.runNext()
+                }
+
+                replay.runMain() // Drop has succeeded; freeze before finishing on the serial queue.
+                assertEquals(RoastSessionStatus.STOPPED, replay.session.snapshot().status)
+                val frozenSamples = replay.session.snapshot().samples
+                replay.record(7_000L, 180.0) // STOPPED must not append or generate an event.
+                replay.automatic.sampleAccepted(frozenSamples.last())
+                replay.io.runAll()
+                assertTrue(replay.foregroundActive) // Finish / readback continuation has not run yet.
+                replay.runMain()
+
+                if (mode == "finish-failure" || mode == "readback-failure") {
+                    assertTrue(newScreen.state is RoastFinishState.Failed)
+                    assertTrue(replay.guard.returnToExistingSession)
+                    assertThrows(IllegalStateException::class.java) { replay.guard.checkCanReplaceSession() }
+                    assertTrue(replay.foregroundActive)
+                    newStore.clear()
+                    val resumedStore = ViewModelStore()
+                    val resumedScreen = replay.attach(resumedStore)
+                    assertEquals(drop, resumedScreen.events.single { it.type == RoastEventTypes.DROP })
+                    resumedScreen.finish(10_000L, 98.0)
+                    resumedScreen.finish(11_000L, 97.0)
+                    replay.io.runAll()
+                    assertTrue(replay.foregroundActive)
+                    replay.runMain()
+                    assertTrue(resumedScreen.state is RoastFinishState.Completed)
+                    resumedStore.clear()
+                } else {
+                    assertTrue(newScreen.state is RoastFinishState.Completed)
+                    newStore.clear()
+                }
+
+                val saved = replay.journal.record!!
+                assertEquals(frozenSamples, saved.snapshot.samples)
+                assertEquals(frozenSamples.map { it.timestampMillis }.distinct(), saved.snapshot.samples.map { it.timestampMillis })
+                assertEquals(drop, saved.events.single { it.type == RoastEventTypes.DROP })
+                assertEquals(1, saved.events.count { it.type == RoastEventTypes.DROP })
+                assertEquals(saved.events.size, saved.events.map { it.id }.distinct().size)
+                assertEquals(saved.events.map { it.timestampMillis }.sorted(), saved.events.map { it.timestampMillis })
+                assertTrue(saved.events.none { it.type == RoastEventTypes.DRY_END })
+                assertEquals(if (mode == "drop-write-failure") 2 else 1, replay.journal.dropWriteCalls)
+                assertEquals(if (mode == "finish-failure") 2 else 1, replay.journal.finishCalls)
+                assertFalse(replay.writes.hasPending)
+                assertFalse(replay.foregroundActive)
+                assertFalse(replay.guard.returnToExistingSession)
+                replay.guard.checkCanReplaceSession()
+                assertEquals(listOf("recording-stopped", "service-stopped"), replay.lifecycle)
+                assertTrue(replay.journal.operations.lastIndexOf("sample") < replay.journal.operations.indexOf("finish"))
+                assertTrue(replay.journal.operations.indexOf("finish") < replay.journal.operations.lastIndexOf("load"))
+                if (mode == "queue-flush-failure") {
+                    assertEquals(1, saved.events.count { it.type == RoastEventTypes.FIRST_CRACK_START })
+                    assertEquals(1, saved.events.count { it.type.id.startsWith("custom:") })
+                }
+            }
+    }
+
+    @Test
+    fun syntheticManualChargeRemainsAvailableAfterFailedDropWithoutEnablingAutomaticDry() {
+        val replay = SyntheticAutomaticReplay()
+        replay.record(2_000L, 149.0)
+        replay.io.runAll()
+        replay.journal.failNextDropWrites = 1
+        replay.finish(3_000L, 149.0)
+        replay.io.runNext()
+        replay.runMain()
+        assertTrue(replay.state is RoastFinishState.Failed)
+        val drop = replay.events.snapshot().single()
+        // A late automatic callback still uses the same final Drop gate.
+        replay.automatic.chargeDetected(replay.session.snapshot().latestSample!!)
+        assertEquals(listOf(drop), replay.events.snapshot())
+        val manualCharge = replay.addManual(RoastEventTypes.CHARGE, 3_500L)
+        replay.record(4_000L, 151.0)
+        replay.io.runAll()
+        assertEquals(listOf(drop, manualCharge), replay.events.snapshot())
+        replay.finish(8_000L, 151.0)
+        replay.io.runNext()
+        replay.runMain()
+        replay.io.runAll()
+        replay.runMain()
+        assertEquals(listOf(drop, manualCharge), replay.journal.record!!.events)
+        assertEquals(1, replay.journal.record!!.events.count { it.type == RoastEventTypes.DROP })
+    }
+
+    @Test
+    fun syntheticRestoredDropBlocksBothAutomaticEventPathsAndRetriesOriginalDrop() {
+        listOf(false, true).forEach { withCharge ->
+            val original = SyntheticAutomaticReplay()
+            original.threshold = 210.0
+            if (withCharge) original.addManual(RoastEventTypes.CHARGE, 1_500L)
+            original.record(2_000L, 200.0)
+            original.io.runAll()
+            original.finish(3_000L, 200.0)
+            val drop = original.events.snapshot().single { it.type == RoastEventTypes.DROP }
+            original.io.runNext() // Persist Drop without running the freeze continuation.
+            val persisted = original.journal.record!!
+            assertEquals(RoastSessionStatus.RUNNING, persisted.snapshot.status)
+
+            // Synthetic restoration loads events before recreating the production recorder.
+            val restored = SyntheticAutomaticReplay(persisted)
+            restored.record(4_000L, 195.0)
+            restored.record(7_000L, 194.0)
+            restored.record(10_000L, 151.0)
+            assertEquals(persisted.events, restored.events.snapshot())
+            restored.io.runAll()
+            restored.finish(11_000L, 151.0)
+            restored.io.runNext()
+            restored.runMain()
+            restored.io.runAll()
+            restored.runMain()
+            val saved = restored.journal.record!!
+            assertEquals(drop, saved.events.single { it.type == RoastEventTypes.DROP })
+            assertEquals(if (withCharge) 1 else 0, saved.events.count { it.type == RoastEventTypes.CHARGE })
+            assertTrue(saved.events.none { it.type == RoastEventTypes.DRY_END })
+            assertEquals(listOf(2_000L, 4_000L, 7_000L, 10_000L), saved.snapshot.samples.map { it.timestampMillis })
+        }
+    }
+
     @Test
     fun syntheticCoolingAfterPendingOrPersistedDropNeverCreatesChargeAndRetryKeepsDrop() {
         listOf("drop-in-flight", "drop-write-failure", "queue-flush-failure", "drop-persisted").forEach { mode ->
@@ -684,6 +955,146 @@ class RoastFinishReplayTest {
         fun hasPendingBackgroundWork() = background.isNotEmpty()
     }
 
+    /** Synthetic process stand-in using the production automatic-event, recorder, queue and completion paths. */
+    private class SyntheticAutomaticReplay(persisted: RoastPersistedSession? = null) {
+        private val sessionId = "synthetic-automatic-events"
+        private val channels = listOf(RoastSessionChannelSnapshot("bt", "°C", RoastChannelSemanticRole.BT))
+        val io = ControlledExecutor()
+        private val main = ArrayDeque<() -> Unit>()
+        val journal = TestJournal()
+        val session = RoastSession(RoastTimeSource { 20_000L }).apply {
+            if (persisted == null) {
+                start(RoastProfileMetadata("synthetic", "1"), 1_000L, sessionId, "模擬烘焙")
+            } else {
+                restore(persisted.snapshot)
+            }
+        }
+        val events = RoastEventStore().apply { if (persisted != null) restore(persisted.events) }
+        val writes = PendingJournalWrites(journal, sessionId, session.snapshot().samples.size)
+        val retry = RoastCompletionRetryState()
+        val lifecycle = mutableListOf<String>()
+        var foregroundActive = true
+        var state: RoastFinishState? = null
+        var threshold: Double? = 150.0
+        private val listeners = linkedSetOf<(RoastFinishState?, List<RoastEvent>) -> Unit>()
+        val guard = RoastStartGuard(
+            sessionStatus = { session.snapshot().status },
+            completionInProgress = { state is RoastFinishState.Saving },
+            completionPending = { retry.isPending },
+            foregroundInUse = { foregroundActive },
+            stopForeground = { foregroundActive = false },
+        )
+        val automatic = AutomaticRoastEvents(
+            sessionStatus = { session.snapshot().status },
+            events = { events.snapshot() },
+            beanTemperatureChannelId = { "bt" },
+            dryEndTemperature = { threshold },
+            addEvent = { type, sample ->
+                val values = sample.readings.filter { it.error == null && it.value != null }
+                    .associate { it.channelId to requireNotNull(it.value) }
+                addManual(type, sample.timestampMillis, values.takeIf { it.isNotEmpty() }?.let(::RoastEventTemperatureSnapshot))
+            },
+        )
+        private lateinit var recorder: RecordingContinuity
+
+        init {
+            val initial = persisted ?: RoastPersistedSession(
+                sessionId = sessionId,
+                beanName = "模擬烘焙",
+                snapshot = session.snapshot(),
+                device = RoastDeviceSnapshot(null, null),
+                profileSnapshotJson = "{}",
+                channels = channels,
+            )
+            assertTrue(journal.begin(initial).saved)
+            replaceRecorder()
+        }
+
+        fun replaceRecorder() {
+            recorder = RecordingContinuity(
+                session, channels, 3_000L,
+                append = { sample, debug -> io.execute { writes.append(sample, debug) } },
+                log = {},
+                hasCharge = { events.snapshot().any { it.type.id == RoastEventTypes.CHARGE.id } },
+                hasDrop = { events.snapshot().any { it.type.id == RoastEventTypes.DROP.id } },
+                onCharge = automatic::chargeDetected,
+                onAcceptedSample = automatic::sampleAccepted,
+            )
+        }
+
+        fun record(timestamp: Long, temperature: Double) {
+            recordReadings(timestamp, listOf(RoastChannelReading("bt", temperature, "°C")))
+        }
+
+        fun recordReadings(timestamp: Long, readings: List<RoastChannelReading>) {
+            recorder.record(
+                RoastSample(timestamp, readings),
+                RoastSampleDebugSnapshot(),
+            )
+        }
+
+        fun addManual(
+            type: RoastEventType,
+            timestamp: Long,
+            temperature: RoastEventTemperatureSnapshot? = null,
+        ): RoastEvent {
+            val event = events.addEvent(session.snapshot(), type, timestamp, temperature)
+            io.execute { writes.upsert(event) }
+            notifyListeners()
+            return event
+        }
+
+        fun finish(timestamp: Long, temperature: Double) {
+            if (state is RoastFinishState.Saving) return
+            RoastFinishCoordinator(
+                session, events, journal, retry,
+                executeInBackground = { io.execute(it) },
+                executeOnMain = { main.addLast(it) },
+                writeDrop = { _, event -> writes.writeDrop(event) },
+                finishJournal = { _, snapshot, expected -> writes.finish(snapshot, expected) },
+                onSessionStopped = { lifecycle += "recording-stopped" },
+            ).finish(
+                timestamp, RoastEventTemperatureSnapshot(mapOf("bt" to temperature)),
+                onEventsChanged = { notifyListeners() },
+                onStateChanged = { next ->
+                    state = next
+                    if (next is RoastFinishState.Completed) {
+                        foregroundActive = false
+                        lifecycle += "service-stopped"
+                    }
+                    notifyListeners()
+                },
+            )
+        }
+
+        fun runMain() = main.removeFirst().invoke()
+
+        fun attach(store: ViewModelStore): SyntheticScreenModel {
+            val factory = object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T = SyntheticScreenModel(this@SyntheticAutomaticReplay) as T
+            }
+            return ViewModelProvider(store, factory)[SyntheticScreenModel::class.java]
+        }
+
+        fun listen(listener: (RoastFinishState?, List<RoastEvent>) -> Unit): () -> Unit {
+            listeners += listener
+            listener(state, events.snapshot())
+            return { listeners -= listener }
+        }
+
+        private fun notifyListeners() = listeners.toList().forEach { it(state, events.snapshot()) }
+    }
+
+    private class SyntheticScreenModel(private val process: SyntheticAutomaticReplay) : ViewModel() {
+        var state: RoastFinishState? = null
+        var events: List<RoastEvent> = emptyList()
+        var cleared = false
+        private val detach = process.listen { next, timeline -> state = next; events = timeline }
+        fun finish(timestamp: Long, temperature: Double) = process.finish(timestamp, temperature)
+        override fun onCleared() { cleared = true; detach(); super.onCleared() }
+    }
+
     /** Host stand-in for process lifetime; uses the production coordinator, queue and guard. */
     private class ProcessReplay {
         val fixture = Fixture.read()
@@ -804,6 +1215,7 @@ class RoastFinishReplayTest {
         }
 
         fun runNext() = tasks.removeFirst().run()
+        fun runAll() { while (tasks.isNotEmpty()) runNext() }
         override fun shutdown() { shutdown = true }
         override fun shutdownNow(): MutableList<Runnable> {
             shutdown = true

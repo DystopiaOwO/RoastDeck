@@ -111,6 +111,16 @@ internal class RoastRuntime private constructor(private val context: Context) {
     val hasActiveRecording: Boolean
         get() = continuity != null && lifecycle.foregroundActive && lifecycle.recordingConfigured
 
+    private val automaticEvents = AutomaticRoastEvents(
+        sessionStatus = { session.snapshot().status },
+        events = { eventStore.snapshot() },
+        beanTemperatureChannelId = {
+            activeSessionContext?.channels?.firstOrNull { it.semanticRole == RoastChannelSemanticRole.BT }?.channelId
+        },
+        dryEndTemperature = { dryEndTemperature },
+        addEvent = { type, sample -> addEvent(type, null, sample.timestampMillis, temperatures(sample)) },
+    )
+
     private val retryWrites = Runnable {
         val writes = journalWrites ?: return@Runnable
         executor.execute { publishWriteResult(writes, writes.flush()) }
@@ -193,7 +203,8 @@ internal class RoastRuntime private constructor(private val context: Context) {
             log = { Log.w(TAG, "session=${persisted.sessionId} $it") },
             hasCharge = { eventStore.snapshot().any { it.type == RoastEventTypes.CHARGE } },
             hasDrop = { eventStore.snapshot().any { it.type.id == RoastEventTypes.DROP.id } },
-            onCharge = ::markDetectedCharge,
+            onCharge = automaticEvents::chargeDetected,
+            onAcceptedSample = automaticEvents::sampleAccepted,
         )
         reconnectEnabled = device != null
         val currentTransport = transport
@@ -296,14 +307,6 @@ internal class RoastRuntime private constructor(private val context: Context) {
 
     private fun latestTemperatureSnapshot() = temperatures(session.snapshot().latestSample)
 
-    private fun markDetectedCharge(sample: RoastSessionSample) {
-        if (eventStore.snapshot().any {
-                it.type.id == RoastEventTypes.CHARGE.id || it.type.id == RoastEventTypes.DROP.id
-            }
-        ) return
-        addEvent(RoastEventTypes.CHARGE, null, sample.timestampMillis, temperatures(sample))
-    }
-
     fun chargeDetectionMessage(): String {
         val events = eventStore.snapshot()
         if (events.any { it.type == RoastEventTypes.CHARGE }) return "已記錄入豆事件"
@@ -376,26 +379,11 @@ internal class RoastRuntime private constructor(private val context: Context) {
                     sample.debug.crcValid, sample.debug.lastError,
                 ),
             )
-            maybeMarkDryEnd(sample.timestampMillis)
         }
         listeners.toList().forEach { it.onSample(sample, selectedDevice) }
         if (sample.readings.isNotEmpty() && sample.readings.all { it.error != null }) {
             transport?.disconnect(sample.readings.joinToString { "${it.channelId}: ${it.error}" })
         }
-    }
-
-    private fun maybeMarkDryEnd(timestampMillis: Long) {
-        val events = eventStore.snapshot()
-        if (events.any { it.type.id == RoastEventTypes.DRY_END.id } ||
-            events.none { it.type.id == RoastEventTypes.CHARGE.id } ||
-            events.any { it.type.id == RoastEventTypes.FIRST_CRACK_START.id }
-        ) return
-        val threshold = dryEndTemperature?.takeIf { it > 0.0 } ?: return
-        val btChannel = activeSessionContext?.channels
-            ?.firstOrNull { it.semanticRole == RoastChannelSemanticRole.BT }?.channelId ?: return
-        val temperature = session.snapshot().latestSample?.readings
-            ?.firstOrNull { it.channelId == btChannel && it.error == null }?.value ?: return
-        if (temperature >= threshold) addEvent(RoastEventTypes.DRY_END, null, timestampMillis)
     }
 
     private fun scheduleReconnect() {
