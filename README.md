@@ -2,9 +2,9 @@
 
 Android 行動版咖啡烘焙監控 App。目標不是綁定單一烘豆機或公板，而是建立可擴充的裝置架構，讓不同設備透過各自的 Device Profile / Driver 接入。
 
-目前第一個實作與驗證的裝置是 **OLOMO Artisan 公板**。OLOMO 同時是 App 在「尚未載入任何其他設定檔」時的內建預設 Profile。
+目前第一個實作並進行驗收的裝置是 **OLOMO Artisan 公板**。OLOMO 同時是 App 在「尚未載入任何其他設定檔」時的內建預設 Profile。
 
-> 專案目前以 **v0.1 Device / Protocol 基礎**為主，並已開始規劃 **v0.2 Roast Session / 烘焙核心功能**。完整 roadmap 見 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
+> 裝置接入與烘焙核心已有實作；即時入豆與手動出豆流程正在 ART-50 分支開發及審查。OLOMO 的完整真機連線、取樣及烘焙流程仍待驗收。完整 roadmap 見 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
 ## Profile 行為
 
@@ -23,7 +23,7 @@ App 維護一個目前啟用的 `activeProfile`：
 → 若該 Profile 無效或不存在，再 fallback 到 OLOMO
 ```
 
-搜尋裝置時，不是永遠搜尋 `OLOMO_*`；而是由目前 `activeProfile` 決定 Transport、discovery 與 matcher。
+目前設備頁依啟用的 Profile 篩選已配對裝置；內建 OLOMO 的名稱前綴為 `OLOMO`，其他 Profile 使用各自的 matcher。首次使用時，先在 Android 藍牙設定中配對，再回 App 選取設備。
 
 ## 可重用 modules
 
@@ -53,7 +53,7 @@ Modbus RTU Client
 Bluetooth RFCOMM Transport
 ```
 
-進入 v0.2 後，設備層只向上提供標準化 sample stream：
+設備層向上提供標準化 sample stream：
 
 ```text
 Device Driver
@@ -86,28 +86,24 @@ Android → Device Profile → Bluetooth Classic SPP → Modbus RTU → Temperat
 - OLOMO factory-default Profile
 - 本機 JSON Profile Loader 與 validation
 - Device Profile 管理 / 匯入 UI
-- Profile-driven device discovery
+- 已配對裝置列舉與選擇
 - RFCOMM / SPP 連線、斷線與重連
 - 通用 Modbus RTU Function Code 03 client
 - Modbus CRC16 與 response validation
 - OLOMO 雙 Slave / Register polling
 - 原始 register value 與攝氏溫度顯示
 - Debug TX / RX HEX、latency、CRC 與錯誤資訊
-- OLOMO 實機 End-to-End 驗收與 Protocol Freeze
+- OLOMO 實機 End-to-End 驗收與 Protocol Freeze（尚待完成）
 
-v0.1 **不做**：
+目前範圍外：
 
 - 第二種實機 Device Driver
-- 完整烘焙曲線
-- RoR
-- Roast Event 系統
-- Roast Session 歷史資料
 - 雲端同步
 - 火力、風門、轉速或 PID 控制
 
 ## v0.2 — Roast Session & Core Roasting Features
 
-v0.2 將設備 sample stream 轉成可實際使用的烘焙工作流程：
+烘焙核心將設備 sample stream 轉成烘焙工作流程：
 
 - `ART-9` — Roast Session Core 與標準化 Sample Stream
 - `ART-10` — 即時 ET / BT 烘焙曲線
@@ -118,6 +114,14 @@ v0.2 將設備 sample stream 轉成可實際使用的烘焙工作流程：
 - `ART-15` — v0.2 整合驗收與 Release APK
 
 Roast Session Core 不得直接依賴 OLOMO、Bluetooth、Modbus 或 register。
+
+ART-50 開發分支的操作流程：
+
+1. 手動開始烘焙紀錄，開始追蹤 Profile 對應的 BT。
+2. BT 自開始後的高點下降至少 5°C，連續兩筆有效樣本確認後，自動記錄投豆；事件時間取第一次跨越門檻的樣本。必要時可手動補記投豆。
+3. 手動記錄一爆等事件；出豆時按「出豆並結束」，記錄出豆並完成本機保存。保存失敗時可重試。
+
+上述流程已有程式及測試，尚未以實際烘豆確認自動投豆、溫度與出豆保存的完整流程。
 
 完整版本目標與依賴關係見 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
@@ -151,10 +155,10 @@ Roast Session Core 不得直接依賴 OLOMO、Bluetooth、Modbus 或 register。
 | Protocol | Modbus RTU |
 | Channel 1 | Slave `1`, FC03, Register `4096 (0x1000)`, Quantity `1` |
 | Channel 2 | Slave `2`, FC03, Register `4096 (0x1000)`, Quantity `1` |
-| Default scale | `0.1`（實機驗證） |
+| Default scale | `0.1`（仍需完整真機驗證） |
 | Initial polling | `3000 ms` |
 
-目前 **不要假定 Slave 1 / Slave 2 哪一個一定是 BT 或 ET**。由 `ART-8` 的實機驗收確認 mapping、scale 與 SPP 行為，再更新 OLOMO Profile 規格。
+內建預設語意為 Channel 1 / Slave 1 對應爐溫（ET），Channel 2 / Slave 2 對應豆溫（BT）；使用者可在設備頁調整通道對應。實機仍需驗證 mapping、scale 與 SPP 行為。
 
 完整 OLOMO 資料見 [`docs/devices/OLOMO.md`](docs/devices/OLOMO.md)。
 
@@ -205,4 +209,4 @@ Roast Session Core 不得直接依賴 OLOMO、Bluetooth、Modbus 或 register。
 
 ## 目前狀態
 
-Device / Protocol 基礎已完成 `ART-1` ～ `ART-6`；後續依 Linear Roadmap 繼續完成 Profile 管理、OLOMO 實機驗收，再進入 v0.2 Roast Session 核心功能。
+Device / Protocol、Profile 管理與 Roast Session、曲線、RoR、事件及本機歷史已有實作。ART-50 的入豆／出豆流程與其他未合併變更仍在各自分支審查；OLOMO 實機讀取與完整烘焙驗收尚未完成。實際任務狀態以 Linear 與 GitHub PR 為準。

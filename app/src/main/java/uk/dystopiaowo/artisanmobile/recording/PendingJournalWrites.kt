@@ -43,6 +43,13 @@ internal class PendingJournalWrites(
         return flush()
     }
 
+    /** Drop must succeed before stopping; keep it outside automatic retries on failure. */
+    fun writeDrop(event: RoastEvent): RoastSessionSaveResult {
+        val flushed = flush()
+        if (!flushed.saved) return flushed
+        return attempt { journal.upsertEvent(sessionId, event) }
+    }
+
     fun flush(): RoastSessionSaveResult {
         while (pending.isNotEmpty()) {
             val write = pending.first()

@@ -2,23 +2,18 @@ package uk.dystopiaowo.artisanmobile.ui.roast
 
 import androidx.lifecycle.ViewModel
 import uk.dystopiaowo.artisanmobile.roast.RoastSession
+import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 
-/**
- * Owns the current one-shot RoastSession across Activity recreation.
- *
- * A RoastSession itself remains IDLE -> RUNNING -> STOPPED. Starting another
- * roast explicitly replaces the completed instance through newSession().
- */
+/** Session holder for the legacy monitor; active recording is owned by RoastRuntime. */
 class RoastSessionViewModel : ViewModel() {
     @Volatile
     private var currentSession = RoastSession()
 
-    val session: RoastSession
-        get() = currentSession
+    val session: RoastSession get() = currentSession
 
     @Synchronized
     fun newSession(): RoastSession {
-        check(currentSession.snapshot().status != uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus.RUNNING) {
+        check(currentSession.snapshot().status != RoastSessionStatus.RUNNING) {
             "cannot replace a RUNNING roast session"
         }
         return RoastSession().also { currentSession = it }

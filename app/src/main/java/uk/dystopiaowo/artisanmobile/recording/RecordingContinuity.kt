@@ -1,6 +1,8 @@
 package uk.dystopiaowo.artisanmobile.recording
 
+import uk.dystopiaowo.artisanmobile.roast.ChargeTemperatureDropDetector
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelReading
+import uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole
 import uk.dystopiaowo.artisanmobile.roast.RoastSample
 import uk.dystopiaowo.artisanmobile.roast.RoastSampleDebugSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastSession
@@ -15,9 +17,27 @@ internal class RecordingContinuity(
     private val pollingIntervalMs: Long,
     private val append: (RoastSessionSample, RoastSampleDebugSnapshot) -> Unit,
     private val log: (String) -> Unit,
+    private val hasCharge: () -> Boolean = { false },
+    private val hasDrop: () -> Boolean = { false },
+    private val onCharge: ((RoastSessionSample) -> Unit)? = null,
+    private val onAcceptedSample: ((RoastSessionSample) -> Unit)? = null,
 ) {
     private var interruptionStart: Long? = null
     private var interruptionReason: String? = null
+    private val chargeDetector = if (onCharge == null) null else {
+        channels.firstOrNull { it.semanticRole == RoastChannelSemanticRole.BT }
+            ?.channelId?.let(::ChargeTemperatureDropDetector)
+    }
+
+    val hasBeanTemperatureChannel: Boolean get() = chargeDetector != null
+    fun chargeHighWatermark(): Double? = chargeDetector?.highWatermark()
+
+    init {
+        if (chargeDetector != null && !hasCharge() && !hasDrop()) {
+            session.snapshot().samples.firstNotNullOfOrNull { chargeDetector.observe(it) }
+                ?.let { onCharge?.invoke(it) }
+        }
+    }
 
     fun interrupt(timestampMillis: Long, reason: String) {
         val snapshot = session.snapshot()
@@ -77,6 +97,10 @@ internal class RecordingContinuity(
 
     private fun acceptAndAppend(sample: RoastSample, debug: RoastSampleDebugSnapshot) {
         val next = session.accept(sample)
-        next.latestSample?.let { append(it, debug) }
+        next.latestSample?.let { accepted ->
+            append(accepted, debug)
+            if (!hasCharge() && !hasDrop()) chargeDetector?.observe(accepted)?.let { onCharge?.invoke(it) }
+            onAcceptedSample?.invoke(accepted)
+        }
     }
 }

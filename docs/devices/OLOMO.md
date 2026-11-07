@@ -30,7 +30,7 @@ namePrefix = OLOMO
 
 作為自動辨識條件，涵蓋底線和連字號名稱。
 
-這個 prefix 不得成為 App 全域 Bluetooth 裝置篩選條件；使用者仍應能看到其他已配對裝置，未來交由其他 Device Profile 處理。
+這個 prefix 不得成為 App 全域 Bluetooth 裝置篩選條件；切換到其他 Device Profile 時，已配對裝置清單應使用該 Profile 的 matcher。
 
 ## Bluetooth
 

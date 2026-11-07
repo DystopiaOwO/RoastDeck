@@ -10,6 +10,7 @@ import org.junit.Test
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelReading
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole
 import uk.dystopiaowo.artisanmobile.roast.RoastEventStore
+import uk.dystopiaowo.artisanmobile.roast.RoastEventTemperatureSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastEventTypes
 import uk.dystopiaowo.artisanmobile.roast.RoastProfileMetadata
 import uk.dystopiaowo.artisanmobile.roast.RoastSample
@@ -20,6 +21,90 @@ import uk.dystopiaowo.artisanmobile.roast.RoastSessionObserver
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionSample
 
 class RecordingContinuityTest {
+    @Test
+    fun realAlogDoesNotInventAutomaticChargeDuringBackgroundReplay() {
+        val replay = replayFixtureWithoutRecording()
+        val detected = mutableListOf<RoastSessionSample>()
+        val channels = listOf(
+            RoastSessionChannelSnapshot("channel-1", "°C", RoastChannelSemanticRole.BT, true, 0),
+            RoastSessionChannelSnapshot("channel-2", "°C", RoastChannelSemanticRole.ET, true, 1),
+        )
+        val recorder = RecordingContinuity(
+            replay.session, channels, 3_000, { _, _ -> }, {}, onCharge = { detected += it },
+        )
+        replay.inputSamples.forEach { sample ->
+            recorder.record(RoastSample(sample.timestampMillis, sample.readings), RoastSampleDebugSnapshot())
+        }
+        assertTrue(detected.isEmpty())
+        assertEquals(43_697L, replay.events.snapshot().single { it.type == RoastEventTypes.CHARGE }.elapsedMillis)
+    }
+
+    @Test
+    fun syntheticBackgroundChargeSurvivesObserverAndRecorderReplacement() {
+        val session = RoastSession().apply {
+            start(RoastProfileMetadata("synthetic", "1"), 1_000L, "synthetic-charge", "模擬烘焙")
+        }
+        val events = RoastEventStore()
+        val samples = mutableListOf<RoastSessionSample>()
+        val channels = listOf(RoastSessionChannelSnapshot("bt", "°C", RoastChannelSemanticRole.BT))
+        fun recorder() = RecordingContinuity(
+            session, channels, 3_000, { sample, _ -> samples += sample }, {},
+            hasCharge = { events.snapshot().any { it.type == RoastEventTypes.CHARGE } },
+            hasDrop = { events.snapshot().any { it.type == RoastEventTypes.DROP } },
+            onCharge = { crossing ->
+                events.addEvent(
+                    session.snapshot(), RoastEventTypes.CHARGE, crossing.timestampMillis,
+                    RoastEventTemperatureSnapshot(mapOf("bt" to crossing.readings.single().value!!)),
+                )
+            },
+        )
+        val oldObserver = session.observe(RoastSessionObserver {})
+        oldObserver.close()
+        val firstRecorder = recorder()
+        firstRecorder.record(RoastSample(2_000L, listOf(RoastChannelReading("bt", 200.0, "°C"))), RoastSampleDebugSnapshot())
+        firstRecorder.record(RoastSample(5_000L, listOf(RoastChannelReading("bt", 195.0, "°C"))), RoastSampleDebugSnapshot())
+        assertTrue(events.snapshot().isEmpty())
+
+        val resumedRecorder = recorder() // Replays retained samples, without an Activity observer.
+        resumedRecorder.record(RoastSample(8_000L, listOf(RoastChannelReading("bt", 194.0, "°C"))), RoastSampleDebugSnapshot())
+        val charge = events.snapshot().single()
+        assertEquals(RoastEventTypes.CHARGE, charge.type)
+        assertEquals(5_000L, charge.timestampMillis)
+        assertEquals(195.0, charge.temperatureSnapshot!!.values.getValue("bt"), 0.0)
+        assertEquals(3, samples.size)
+    }
+
+    @Test
+    fun syntheticRestoredDropBlocksChargeDuringReplayAndLaterCooling() {
+        val session = RoastSession().apply {
+            start(RoastProfileMetadata("synthetic", "1"), 1_000L, "synthetic-drop", "模擬烘焙")
+        }
+        val events = RoastEventStore()
+        val first = RoastSample(2_000L, listOf(RoastChannelReading("bt", 200.0, "°C")))
+        session.accept(first)
+        val drop = events.addEvent(session.snapshot(), RoastEventTypes.DROP, 3_000L)
+        session.accept(RoastSample(4_000L, listOf(RoastChannelReading("bt", 195.0, "°C"))))
+        session.accept(RoastSample(7_000L, listOf(RoastChannelReading("bt", 194.0, "°C"))))
+
+        // Synthetic restoration: a fresh event store is populated from the persisted Drop.
+        val restoredEvents = RoastEventStore().also { it.restore(listOf(drop)) }
+        val accepted = mutableListOf<RoastSessionSample>()
+        val recorder = RecordingContinuity(
+            session, listOf(RoastSessionChannelSnapshot("bt", "°C", RoastChannelSemanticRole.BT)), 3_000,
+            { sample, _ -> accepted += sample }, {},
+            hasCharge = { restoredEvents.snapshot().any { it.type == RoastEventTypes.CHARGE } },
+            hasDrop = { restoredEvents.snapshot().any { it.type == RoastEventTypes.DROP } },
+            onCharge = { crossing -> restoredEvents.addEvent(session.snapshot(), RoastEventTypes.CHARGE, crossing.timestampMillis) },
+        )
+        assertEquals(listOf(drop), restoredEvents.snapshot()) // Replaying retained samples did not create Charge.
+        listOf(200.0, 195.0, 194.0).forEachIndexed { index, temperature ->
+            val sample = RoastSample(10_000L + index * 3_000L, listOf(RoastChannelReading("bt", temperature, "°C")))
+            recorder.record(sample, RoastSampleDebugSnapshot())
+        }
+        assertEquals(3, accepted.size)
+        assertEquals(listOf(drop), restoredEvents.snapshot())
+    }
+
     @Test
     fun realNovember6AlogReplaysItsGapsAndRoastEvents() {
         val replay = replayFixture()
