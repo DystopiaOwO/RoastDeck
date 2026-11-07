@@ -12,9 +12,12 @@ class BuiltInDeviceProfilesTest {
     @Test
     fun bondedOlomoNamesWithHyphensOrUnderscoresAreVisible() {
         val alog = alogFixtureText()
+        // Identifiers are synthetic; the brand prefix remains valid for discovery.
         val recordedDeviceName = pythonStringField(alog, "device_name")
-        assertEquals("73949ba1-ae50-4c31-9a8f-8cbf5cb66046", pythonStringField(alog, "roastUUID"))
-        assertEquals("OLOMO-1519016", recordedDeviceName)
+        assertEquals("00000000-0000-4000-8000-000000000001", pythonStringField(alog, "roastUUID"))
+        assertEquals("00000000-0000-4000-8000-000000000001", pythonStringField(alog, "session_id"))
+        assertEquals("OLOMO-TEST-DEVICE", recordedDeviceName)
+        assertEquals("OLOMO-TEST-DEVICE", pythonStringField(alog, "roastertype"))
 
         listOf(recordedDeviceName, "OLOMO-1520008", "OLOMO_1500000").forEach { name ->
             assertTrue("Expected $name to match", BuiltInDeviceProfiles.OLOMO.discovery.matches(name))
@@ -32,11 +35,11 @@ class BuiltInDeviceProfilesTest {
     fun syntheticBondedDeviceListUsesTheActiveProfileMatcher() {
         val devices = listOf(
             BluetoothDeviceInfo("OTHER", "01"),
-            BluetoothDeviceInfo("OLOMO-1519016", "02"),
+            BluetoothDeviceInfo("OLOMO-TEST-DEVICE", "02"),
             BluetoothDeviceInfo("OLOMO_1500000", "03"),
         )
         assertEquals(
-            listOf("OLOMO-1519016", "OLOMO_1500000"),
+            listOf("OLOMO-TEST-DEVICE", "OLOMO_1500000"),
             BluetoothDeviceFilter.filter(devices, BuiltInDeviceProfiles.OLOMO.discovery).map { it.name },
         )
         assertEquals(
@@ -69,17 +72,17 @@ class BuiltInDeviceProfilesTest {
     }
 
     @Test
-    fun realAlogFixtureMatchesTheOriginalFile() {
+    fun redactedAlogFixtureMatchesExpectedFile() {
         val bytes = checkNotNull(
-            javaClass.getResourceAsStream("/fixtures/2026-11-06-olomo-73949ba1.alog"),
+            javaClass.getResourceAsStream("/fixtures/olomo-recording-redacted.alog"),
         ).use { it.readBytes() }
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        assertEquals("4b13379faad34b6069f81467b5c7739424811e3dd821f29c33593bdbe0b8154d", digest)
+        assertEquals("71f0361135773f7ee30ea176a35678fb56ca999dc38f9f2525e66ca9fbf2502b", digest)
     }
 
     private fun alogFixtureText(): String = checkNotNull(
-        javaClass.getResourceAsStream("/fixtures/2026-11-06-olomo-73949ba1.alog"),
+        javaClass.getResourceAsStream("/fixtures/olomo-recording-redacted.alog"),
     ).bufferedReader(Charsets.UTF_8).use { it.readText() }
 
     private fun pythonStringField(content: String, key: String): String = checkNotNull(

@@ -141,8 +141,8 @@ class RoastFinishReplayTest {
         val detectedCharges = replay.playSamples()
         val fixture = replay.fixture
 
-        assertEquals("73949ba1-ae50-4c31-9a8f-8cbf5cb66046", fixture.sessionId)
-        assertEquals("OLOMO-1519016", fixture.deviceName)
+        assertEquals("00000000-0000-4000-8000-000000000001", fixture.sessionId)
+        assertEquals("OLOMO-TEST-DEVICE", fixture.deviceName)
         assertEquals(86, fixture.samples.size)
         assertEquals(4, fixture.events.size)
         assertTrue(detectedCharges.isEmpty())
@@ -538,7 +538,7 @@ class RoastFinishReplayTest {
         companion object {
             fun read(): Fixture {
                 val alog = requireNotNull(
-                    Fixture::class.java.getResourceAsStream("/fixtures/2026-11-06-olomo-73949ba1.alog"),
+                    Fixture::class.java.getResourceAsStream("/fixtures/olomo-recording-redacted.alog"),
                 ).bufferedReader().use { it.readText() }
                 fun scalar(key: String) = requireNotNull(
                     Regex("'$key': '([^']*)'").find(alog)?.groupValues?.get(1),
