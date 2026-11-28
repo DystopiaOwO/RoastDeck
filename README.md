@@ -158,7 +158,7 @@ ART-50 開發分支的操作流程：
 | Default scale | `0.1`（仍需完整真機驗證） |
 | Initial polling | `3000 ms` |
 
-內建預設語意為 Channel 1 / Slave 1 對應爐溫（ET），Channel 2 / Slave 2 對應豆溫（BT）；使用者可在設備頁調整通道對應。實機仍需驗證 mapping、scale 與 SPP 行為。
+沒有自訂通道設定時，內建語意為 Channel 1 / Slave 1 對應豆溫（BT），Channel 2 / Slave 2 對應環境溫／爐溫（ET）。這是 2026-11-19 的實機結論；`artisan_olomo_211012.aset` 記錄的輸入編號相反。使用者可在設備頁對調通道，已保存的對應不會被新預設覆蓋。scale 與 SPP 行為仍需實機驗證。
 
 完整 OLOMO 資料見 [`docs/devices/OLOMO.md`](docs/devices/OLOMO.md)。
 

@@ -89,8 +89,10 @@ Process death 後：
 
 ## Channel semantics
 
-內建 OLOMO profile 依 `artisan_olomo_211012.aset` 的設定，將
-`channel-1`／Slave 1 對應 ET（爐溫），`channel-2`／Slave 2 對應 BT（豆溫）。
+沒有自訂設定時，內建 OLOMO profile 依 2026-11-19 實機結論，將
+`channel-1`／Slave 1 對應 BT（豆溫），`channel-2`／Slave 2 對應 ET（環境溫／爐溫）。
+`artisan_olomo_211012.aset` 的輸入編號相反，只留作歷史對照。已寫入
+`channel-semantic-mapping` 的角色優先於這個預設。
 其他 profile 的 generic channel 仍保持 OTHER，必須由使用者在 Device Monitor 選定。
 
 Session start 會 snapshot semantic mapping。RUNNING 途中修改 mapping 只影響未來 Session，不重寫目前 Session 的歷史語意。

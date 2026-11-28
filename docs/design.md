@@ -350,9 +350,11 @@ RX frame, failed CRC, timeout, or exception response must remain distinguishable
 ## 7. Channel semantics and mapping
 
 The driver/profile boundary exposes stable `Channel 1`, `Channel 2`, and channel
-IDs from the profile. The built-in OLOMO profile has verified metadata mapping
-Slave 1 to ET and Slave 2 to BT; other profiles must not infer BT or ET from
-channel position.
+IDs from the profile. With no saved mapping, the built-in OLOMO profile follows
+the 2026-11-19 hardware conclusion: Slave 1 is BT and Slave 2 is ET. The older
+`artisan_olomo_211012.aset` input numbers are the opposite and are not the app
+default. Saved channel roles override the default. Other profiles must not infer
+BT or ET from channel position.
 
 BT/ET is a user-facing semantic mapping/presentation concern. The intended flow
 is:

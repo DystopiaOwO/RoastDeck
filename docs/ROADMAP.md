@@ -80,7 +80,7 @@ Profile 不存在 / 損毀 / 無效
 
 - Android 標準 SPP / RFCOMM 實機連線
 - Modbus RTU 雙 channel 長時間 polling
-- Slave 1 / Slave 2 的 BT / ET semantic mapping
+- Slave 1 / Slave 2 的 BT / ET semantic mapping（ART-67：無自訂設定時 Slave 1 = BT、Slave 2 = ET；scale 與 SPP 仍待確認）
 - raw value → °C 的 scale
 - reconnect / timeout / malformed response 行為
 - Debug TX / RX / latency / CRC / raw / scaled data

@@ -1,19 +1,28 @@
 package uk.dystopiaowo.artisanmobile.profile
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole
 
 class ChannelSemanticRoleDefaultsTest {
     @Test
-    fun olomoProfileUsesVerifiedInputMapping() {
+    fun olomoProfileDefaultsChannelOneToBeanAndChannelTwoToEnvironment() {
         assertEquals(
-            RoastChannelSemanticRole.ET,
+            RoastChannelSemanticRole.BT,
             defaultChannelSemanticRole(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, "channel-1"),
         )
         assertEquals(
-            RoastChannelSemanticRole.BT,
+            RoastChannelSemanticRole.ET,
             defaultChannelSemanticRole(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, "channel-2"),
+        )
+        assertEquals(
+            RoastChannelSemanticRole.BT,
+            defaultChannelSemanticRole(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, " Channel1 "),
+        )
+        assertEquals(
+            RoastChannelSemanticRole.ET,
+            defaultChannelSemanticRole(BuiltInDeviceProfiles.OLOMO_PROFILE_ID, "CHANNEL2"),
         )
     }
 
@@ -23,5 +32,90 @@ class ChannelSemanticRoleDefaultsTest {
             RoastChannelSemanticRole.OTHER,
             defaultChannelSemanticRole("custom-profile", "channel-1"),
         )
+        assertEquals(
+            RoastChannelSemanticRole.OTHER,
+            defaultChannelSemanticRole("custom-profile", "channel-2"),
+        )
+    }
+
+    @Test
+    fun emptyStoreUsesOlomoDefaultWithoutWritingPreferences() {
+        val preferences = MemoryChannelSemanticPreferences()
+        val store = ChannelSemanticStore(preferences)
+
+        assertEquals(RoastChannelSemanticRole.BT, store.role(BuiltInDeviceProfiles.OLOMO, "channel-1"))
+        assertEquals(RoastChannelSemanticRole.ET, store.role(BuiltInDeviceProfiles.OLOMO, "channel-2"))
+        assertEquals(emptyMap<String, String>(), preferences.values)
+    }
+
+    @Test
+    fun savedMappingSurvivesTheNewDefault() {
+        val preferences = MemoryChannelSemanticPreferences()
+        preferences.values["olomo::channel-1"] = RoastChannelSemanticRole.ET.name
+        preferences.values["olomo::channel-2"] = RoastChannelSemanticRole.BT.name
+        val before = preferences.values.toMap()
+        val store = ChannelSemanticStore(preferences)
+
+        assertEquals(RoastChannelSemanticRole.ET, store.role(BuiltInDeviceProfiles.OLOMO, "channel-1"))
+        assertEquals(RoastChannelSemanticRole.BT, store.role(BuiltInDeviceProfiles.OLOMO, "channel-2"))
+        assertEquals(before, preferences.values)
+    }
+
+    @Test
+    fun assigningTheOtherTemperatureRoleSwapsAndPersistsBothChannels() {
+        val preferences = MemoryChannelSemanticPreferences()
+        val store = ChannelSemanticStore(preferences)
+
+        store.setRole(BuiltInDeviceProfiles.OLOMO, "channel-1", RoastChannelSemanticRole.ET)
+
+        assertEquals(RoastChannelSemanticRole.ET, store.role(BuiltInDeviceProfiles.OLOMO, "channel-1"))
+        assertEquals(RoastChannelSemanticRole.BT, store.role(BuiltInDeviceProfiles.OLOMO, "channel-2"))
+        assertEquals(
+            mapOf(
+                "olomo::channel-1" to RoastChannelSemanticRole.ET.name,
+                "olomo::channel-2" to RoastChannelSemanticRole.BT.name,
+            ),
+            preferences.values,
+        )
+
+        val reloaded = ChannelSemanticStore(preferences)
+        assertEquals(RoastChannelSemanticRole.ET, reloaded.role(BuiltInDeviceProfiles.OLOMO, "channel-1"))
+        assertEquals(RoastChannelSemanticRole.BT, reloaded.role(BuiltInDeviceProfiles.OLOMO, "channel-2"))
+    }
+
+    @Test
+    fun swappingAgainRestoresBeanOnChannelOneWithoutDroppingPersistence() {
+        val preferences = MemoryChannelSemanticPreferences()
+        val store = ChannelSemanticStore(preferences)
+        store.setRole(BuiltInDeviceProfiles.OLOMO, "channel-1", RoastChannelSemanticRole.ET)
+        store.setRole(BuiltInDeviceProfiles.OLOMO, "channel-1", RoastChannelSemanticRole.BT)
+
+        assertEquals(RoastChannelSemanticRole.BT, store.role(BuiltInDeviceProfiles.OLOMO, "channel-1"))
+        assertEquals(RoastChannelSemanticRole.ET, store.role(BuiltInDeviceProfiles.OLOMO, "channel-2"))
+        assertFalse(preferences.values.isEmpty())
+    }
+
+    @Test
+    fun unrecognizedSavedValueStaysStoredAndDoesNotBecomeTheNewDefault() {
+        val preferences = MemoryChannelSemanticPreferences()
+        preferences.values["olomo::channel-1"] = "NOT_A_ROLE"
+        val store = ChannelSemanticStore(preferences)
+
+        assertEquals(RoastChannelSemanticRole.OTHER, store.role(BuiltInDeviceProfiles.OLOMO, "channel-1"))
+        assertEquals("NOT_A_ROLE", preferences.values["olomo::channel-1"])
+    }
+
+    private class MemoryChannelSemanticPreferences : ChannelSemanticPreferences {
+        val values = linkedMapOf<String, String>()
+
+        override fun getString(key: String): String? = values[key]
+
+        override fun putStrings(entries: Map<String, String>) {
+            values.putAll(entries)
+        }
+
+        override fun remove(key: String) {
+            values.remove(key)
+        }
     }
 }
