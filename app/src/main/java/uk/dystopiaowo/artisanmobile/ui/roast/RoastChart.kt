@@ -175,8 +175,8 @@ private fun RoastChartPlot(
     val yMin = minValue - padding
     val yMax = maxValue + padding
     val ySpan = max(yMax - yMin, 1.0)
-    val maxMarkerElapsed = markers.maxOfOrNull { it.elapsedMillis } ?: 0L
-    val xMax = max(max(model.elapsedMillis, maxMarkerElapsed), 1L).toDouble()
+    val maxMarkerMillis = markers.maxOfOrNull { it.elapsedMillis } ?: 0L
+    val xMax = max(max(model.elapsedMillis, maxMarkerMillis), 1L).toDouble()
 
     Canvas(
         modifier = Modifier
