@@ -1,5 +1,11 @@
 package uk.dystopiaowo.artisanmobile.ui.roast
 
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole
+import uk.dystopiaowo.artisanmobile.roast.RoastEvent
+import uk.dystopiaowo.artisanmobile.roast.RoastEventTypes
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
 
 /**
@@ -10,12 +16,29 @@ data class RoastChartChannelDefinition @JvmOverloads constructor(
     val channelId: String,
     val label: String,
     val unit: String? = null,
+    val semanticRole: RoastChannelSemanticRole? = null,
 ) {
     init {
         require(channelId.isNotBlank()) { "channelId must not be blank" }
         require(label.isNotBlank()) { "label must not be blank" }
     }
 }
+
+data class RoastChartEventMarker(
+    val eventId: String,
+    val typeId: String,
+    val elapsedMillis: Long,
+    val label: String,
+    val isTurningYellow: Boolean,
+)
+
+data class RoastChartEventPlacement(
+    val marker: RoastChartEventMarker,
+    val markerX: Float,
+    val labelLeft: Float,
+    val labelRight: Float,
+    val lane: Int,
+)
 
 data class RoastChartPoint(
     val elapsedMillis: Long,
@@ -170,6 +193,110 @@ object RoastChartModelFactory {
         return (selectedRequired + sampledRemaining)
             .sorted()
             .map(points::get)
+    }
+
+    fun eventMarkers(
+        events: List<RoastEvent>,
+        snapshot: RoastSessionSnapshot,
+        channels: List<RoastChartChannelDefinition>,
+    ): List<RoastChartEventMarker> {
+        if (events.isEmpty()) return emptyList()
+        val etChannelId = channels.firstOrNull {
+            it.semanticRole == RoastChannelSemanticRole.ET || it.label.contains("ET", ignoreCase = true)
+        }?.channelId
+        val btChannelId = channels.firstOrNull {
+            it.semanticRole == RoastChannelSemanticRole.BT || it.label.contains("BT", ignoreCase = true)
+        }?.channelId ?: channels.firstOrNull { it.channelId != etChannelId }?.channelId
+
+        return events
+            .sortedBy { it.elapsedMillis }
+            .map { event ->
+                val targetChannelId = if (event.type.id == RoastEventTypes.CHARGE.id) {
+                    etChannelId ?: btChannelId
+                } else {
+                    btChannelId ?: etChannelId
+                }
+                val temp = targetChannelId?.let { channelId ->
+                    event.temperatureSnapshot?.values?.get(channelId)?.takeIf { it.isFinite() }
+                        ?: nearestSampleTemperature(snapshot, channelId, event.elapsedMillis)
+                }
+                val shortName = eventShortLabel(event)
+                val totalSeconds = event.elapsedMillis.coerceAtLeast(0L) / 1000L
+                val time = String.format(Locale.US, "%02d:%02d", totalSeconds / 60L, totalSeconds % 60L)
+                val label = if (temp != null) "$shortName $time ${temp.roundToInt()}°" else "$shortName $time"
+                RoastChartEventMarker(
+                    eventId = event.id,
+                    typeId = event.type.id,
+                    elapsedMillis = event.elapsedMillis.coerceAtLeast(0L),
+                    label = label,
+                    isTurningYellow = event.type.id == RoastEventTypes.DRY_END.id,
+                )
+            }
+    }
+
+    fun layoutEventMarkers(
+        markers: List<RoastChartEventMarker>,
+        xMaxMillis: Long,
+        plotLeft: Float,
+        plotRight: Float,
+        horizontalGap: Float = 8f,
+        measureWidth: (String) -> Float = { text -> text.length * 14f + 16f },
+    ): List<RoastChartEventPlacement> {
+        if (markers.isEmpty() || plotRight <= plotLeft) return emptyList()
+        val span = xMaxMillis.coerceAtLeast(1L).toFloat()
+        val laneRightEdges = mutableListOf<Float>()
+        return markers.sortedBy { it.elapsedMillis }.map { marker ->
+            val fraction = (marker.elapsedMillis.toFloat() / span).coerceIn(0f, 1f)
+            val markerX = plotLeft + fraction * (plotRight - plotLeft)
+            val width = measureWidth(marker.label).coerceAtLeast(1f)
+            val maxLeft = (plotRight - width).coerceAtLeast(plotLeft)
+            val labelLeft = (markerX - width / 2f).coerceIn(plotLeft, maxLeft)
+            val labelRight = (labelLeft + width).coerceAtMost(plotRight)
+
+            var lane = laneRightEdges.indexOfFirst { it + horizontalGap <= labelLeft }
+            if (lane == -1) {
+                lane = laneRightEdges.size
+                laneRightEdges.add(labelRight)
+            } else {
+                laneRightEdges[lane] = labelRight
+            }
+            RoastChartEventPlacement(
+                marker = marker,
+                markerX = markerX,
+                labelLeft = labelLeft,
+                labelRight = labelRight,
+                lane = lane,
+            )
+        }
+    }
+
+    private fun nearestSampleTemperature(
+        snapshot: RoastSessionSnapshot,
+        channelId: String,
+        elapsedMillis: Long,
+    ): Double? {
+        var bestDiff = Long.MAX_VALUE
+        var bestValue: Double? = null
+        for (sample in snapshot.samples) {
+            val value = sample.readings.firstOrNull { it.channelId == channelId && it.error == null }
+                ?.value?.takeIf { it.isFinite() } ?: continue
+            val diff = abs(sample.elapsedMillis - elapsedMillis)
+            if (diff < bestDiff) {
+                bestDiff = diff
+                bestValue = value
+            }
+        }
+        return bestValue
+    }
+
+    private fun eventShortLabel(event: RoastEvent): String = when (event.type.id) {
+        RoastEventTypes.CHARGE.id -> "入豆"
+        RoastEventTypes.DRY_END.id -> "轉黃"
+        RoastEventTypes.FIRST_CRACK_START.id -> "一爆"
+        RoastEventTypes.FIRST_CRACK_END.id -> "一爆末"
+        RoastEventTypes.SECOND_CRACK_START.id -> "二爆"
+        RoastEventTypes.DROP.id -> "出豆"
+        else -> event.type.displayName
     }
 
     private fun allocateBudgets(sizes: List<Int>, budget: Int): List<Int> {

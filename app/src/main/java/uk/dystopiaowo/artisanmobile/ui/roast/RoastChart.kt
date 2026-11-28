@@ -1,5 +1,6 @@
 package uk.dystopiaowo.artisanmobile.ui.roast
 
+import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,10 +19,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
+import uk.dystopiaowo.artisanmobile.roast.RoastEvent
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanStatus
@@ -38,9 +45,13 @@ fun RoastChart(
     channels: List<RoastChartChannelDefinition>,
     modifier: Modifier = Modifier,
     title: String = "即時溫度曲線",
+    events: List<RoastEvent> = emptyList(),
 ) {
     val model = remember(snapshot.samples, snapshot.elapsedMillis, channels) {
         RoastChartModelFactory.create(snapshot, channels)
+    }
+    val eventMarkers = remember(events, snapshot.samples, channels) {
+        RoastChartModelFactory.eventMarkers(events, snapshot, channels)
     }
     val colors = ArtisanTheme.colors
 
@@ -71,7 +82,7 @@ fun RoastChart(
             Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
             RoastChartLatestValues(snapshot = snapshot, model = model)
             Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
-            RoastChartPlot(model = model, colors = colors)
+            RoastChartPlot(model = model, markers = eventMarkers, colors = colors)
             Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
             Text(
                 text = "溫度（°C）",
@@ -151,7 +162,11 @@ private fun RoastChartLegend(model: RoastChartModel, colors: ArtisanColors) {
 }
 
 @Composable
-private fun RoastChartPlot(model: RoastChartModel, colors: ArtisanColors) {
+private fun RoastChartPlot(
+    model: RoastChartModel,
+    markers: List<RoastChartEventMarker>,
+    colors: ArtisanColors,
+) {
     val values = model.series.flatMap { series -> series.points.mapNotNull { it.value } }
     val minValue = values.minOrNull() ?: 0.0
     val maxValue = values.maxOrNull() ?: 1.0
@@ -160,21 +175,41 @@ private fun RoastChartPlot(model: RoastChartModel, colors: ArtisanColors) {
     val yMin = minValue - padding
     val yMax = maxValue + padding
     val ySpan = max(yMax - yMin, 1.0)
-    val xMax = max(model.elapsedMillis, 1L).toDouble()
+    val maxMarkerElapsed = markers.maxOfOrNull { it.elapsedMillis } ?: 0L
+    val xMax = max(max(model.elapsedMillis, maxMarkerElapsed), 1L).toDouble()
 
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(220.dp)
+            .height(236.dp)
             .padding(vertical = 8.dp),
     ) {
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 10.dp.toPx()
+            isFakeBoldText = true
+            color = colors.textPrimary.toArgb()
+        }
+        val placements = RoastChartModelFactory.layoutEventMarkers(
+            markers = markers,
+            xMaxMillis = xMax.toLong(),
+            plotLeft = 0f,
+            plotRight = size.width,
+            horizontalGap = 6.dp.toPx(),
+            measureWidth = { text -> labelPaint.measureText(text) + 12.dp.toPx() },
+        )
+        val laneCount = (placements.maxOfOrNull { it.lane } ?: -1) + 1
+        val pillHeight = 18.dp.toPx()
+        val laneStep = 21.dp.toPx()
+        val plotTop = if (laneCount > 0) laneCount * laneStep + 6.dp.toPx() else 0f
+        val plotHeight = (size.height - plotTop).coerceAtLeast(40f)
+
         val gridColor = colors.border.copy(alpha = 0.65f)
         repeat(5) { index ->
             val fraction = index / 4f
-            val y = size.height * fraction
+            val y = plotTop + plotHeight * fraction
             drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
             val x = size.width * fraction
-            drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+            drawLine(gridColor, Offset(x, plotTop), Offset(x, size.height), strokeWidth = 1f)
         }
         model.series.forEachIndexed { index, series ->
             var previous: Offset? = null
@@ -185,7 +220,7 @@ private fun RoastChartPlot(model: RoastChartModel, colors: ArtisanColors) {
                 } else {
                     val current = Offset(
                         x = (point.elapsedMillis / xMax * size.width).toFloat(),
-                        y = (size.height - ((value - yMin) / ySpan * size.height)).toFloat(),
+                        y = (plotTop + plotHeight - ((value - yMin) / ySpan * plotHeight)).toFloat(),
                     )
                     previous?.let { from ->
                         drawLine(
@@ -199,6 +234,32 @@ private fun RoastChartPlot(model: RoastChartModel, colors: ArtisanColors) {
                     previous = current
                 }
             }
+        }
+        val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+        placements.forEach { placement ->
+            val markerColor = if (placement.marker.isTurningYellow) colors.accent else colors.info
+            val topY = placement.lane * laneStep
+            drawLine(
+                color = markerColor.copy(alpha = 0.7f),
+                start = Offset(placement.markerX, topY + pillHeight),
+                end = Offset(placement.markerX, size.height),
+                strokeWidth = 2f,
+                pathEffect = dashEffect,
+            )
+            val pillWidth = (placement.labelRight - placement.labelLeft).coerceAtLeast(1f)
+            drawRoundRect(
+                color = markerColor.copy(alpha = 0.16f),
+                topLeft = Offset(placement.labelLeft, topY),
+                size = Size(pillWidth, pillHeight),
+                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+            )
+            labelPaint.color = markerColor.toArgb()
+            drawContext.canvas.nativeCanvas.drawText(
+                placement.marker.label,
+                placement.labelLeft + 6.dp.toPx(),
+                topY + pillHeight - 5.dp.toPx(),
+                labelPaint,
+            )
         }
     }
 }
