@@ -119,12 +119,12 @@ data class DeviceProfile(
 
 ```text
 OLOMO profile
-name prefix: OLOMO_
+name prefix: OLOMO
 transport: Bluetooth Classic SPP
 protocol: Modbus RTU
 ```
 
-當 OLOMO 是目前 `activeProfile` 時，搜尋才套用 `OLOMO_` matcher。未來切換至其他 Profile 後，搜尋條件也必須一起切換。
+當 OLOMO 是目前 `activeProfile` 時，搜尋才套用 `OLOMO` 前綴 matcher，涵蓋底線和連字號名稱。未來切換至其他 Profile 後，搜尋條件也必須一起切換。
 
 ### Profile Registry / Active Profile Store
 

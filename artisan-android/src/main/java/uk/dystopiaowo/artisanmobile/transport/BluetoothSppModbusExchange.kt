@@ -32,7 +32,7 @@ class BluetoothSppModbusExchange @JvmOverloads constructor(
             readTask.get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (error: TimeoutException) {
             readTask.cancel(true)
-            transport.disconnect()
+            transport.disconnect("Modbus response timed out after $timeoutMs ms")
             throw ModbusTimeoutException("Modbus response timed out after $timeoutMs ms", error)
         } catch (error: InterruptedException) {
             Thread.currentThread().interrupt()
