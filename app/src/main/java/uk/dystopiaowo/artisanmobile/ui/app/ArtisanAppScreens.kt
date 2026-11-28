@@ -228,6 +228,7 @@ fun RoastWorkspaceScreen(
                     channels = chartChannels,
                     modifier = Modifier.fillMaxWidth(),
                     title = "烘焙溫度曲線",
+                    events = events,
                 )
 
                 OtherChannelAndErrorDetails(session, chartChannels)
@@ -516,7 +517,13 @@ fun HistoryDetailScreen(
     AppPage {
         ArtisanPageHeader("烘焙回顧", onBack, backLabel = "返回歷史清單")
         RoastSummary(session)
-        RoastChart(session.snapshot, chartChannels, Modifier.fillMaxWidth(), title = "歷史溫度曲線")
+        RoastChart(
+            session.snapshot,
+            chartChannels,
+            Modifier.fillMaxWidth(),
+            title = "歷史溫度曲線",
+            events = session.events,
+        )
         PrimaryChannelMetrics(session.snapshot, chartChannels, rates)
         OtherChannelAndErrorDetails(session.snapshot, chartChannels)
         ArtisanSection("烘焙事件") { EventList(session.events) }
@@ -719,6 +726,7 @@ fun chartDefinitions(session: RoastPersistedSession): List<RoastChartChannelDefi
                 }
             },
             unit = channel.unit,
+            semanticRole = role,
         )
     }
 }

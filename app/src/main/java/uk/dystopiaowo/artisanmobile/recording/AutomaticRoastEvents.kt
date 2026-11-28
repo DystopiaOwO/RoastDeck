@@ -1,5 +1,6 @@
 package uk.dystopiaowo.artisanmobile.recording
 
+import uk.dystopiaowo.artisanmobile.roast.DryEndTemperatureDetector
 import uk.dystopiaowo.artisanmobile.roast.RoastEvent
 import uk.dystopiaowo.artisanmobile.roast.RoastEventType
 import uk.dystopiaowo.artisanmobile.roast.RoastEventTypes
@@ -19,15 +20,10 @@ internal class AutomaticRoastEvents(
     }
 
     fun sampleAccepted(sample: RoastSessionSample) {
+        val threshold = dryEndTemperature()?.takeIf { it.isFinite() && it > 0.0 } ?: return
+        val btChannel = beanTemperatureChannelId()?.takeIf { it.isNotBlank() } ?: return
         addIfAllowed(RoastEventTypes.DRY_END, sample) { current ->
-            if (current.none { it.type.id == RoastEventTypes.CHARGE.id } ||
-                current.any { it.type.id == RoastEventTypes.FIRST_CRACK_START.id }
-            ) return@addIfAllowed false
-            val threshold = dryEndTemperature()?.takeIf { it > 0.0 } ?: return@addIfAllowed false
-            val btChannel = beanTemperatureChannelId() ?: return@addIfAllowed false
-            val temperature = sample.readings.firstOrNull { it.channelId == btChannel && it.error == null }
-                ?.value ?: return@addIfAllowed false
-            temperature >= threshold
+            DryEndTemperatureDetector(btChannel, threshold).shouldRecordDryEnd(sample, current)
         }
     }
 
