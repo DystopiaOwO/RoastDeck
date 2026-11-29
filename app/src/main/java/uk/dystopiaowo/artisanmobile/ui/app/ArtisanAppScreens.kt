@@ -65,7 +65,6 @@ import uk.dystopiaowo.artisanmobile.roast.RoastRateOfRiseSeries
 import uk.dystopiaowo.artisanmobile.roast.RoastRateOfRiseStatus
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionSnapshot
 import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
-import uk.dystopiaowo.artisanmobile.profile.defaultChannelSemanticRole
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanAction
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanActionEmphasis
 import uk.dystopiaowo.artisanmobile.ui.components.ArtisanDebugValue
@@ -701,19 +700,12 @@ private fun AppPage(content: @Composable () -> Unit) {
 }
 
 fun chartDefinitions(session: RoastPersistedSession): List<RoastChartChannelDefinition> {
-    val hasSemanticMapping = session.channels.any {
-        it.semanticRole == RoastChannelSemanticRole.BT || it.semanticRole == RoastChannelSemanticRole.ET
-    }
     val preferred = session.channels.filter {
         it.semanticRole == RoastChannelSemanticRole.BT || it.semanticRole == RoastChannelSemanticRole.ET || it.primary
     }
     val selected = (preferred.ifEmpty { session.channels }).distinctBy { it.channelId }.take(2)
     return selected.mapIndexed { index, channel ->
-        val role = if (!hasSemanticMapping && channel.semanticRole == RoastChannelSemanticRole.OTHER) {
-            defaultChannelSemanticRole(session.snapshot.profile?.profileId, channel.channelId)
-        } else {
-            channel.semanticRole
-        }
+        val role = channel.semanticRole
         RoastChartChannelDefinition(
             channelId = channel.channelId,
             label = when (role) {
