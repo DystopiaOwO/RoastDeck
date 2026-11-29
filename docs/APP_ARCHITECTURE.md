@@ -95,4 +95,8 @@ Process death 後：
 `channel-semantic-mapping` 的角色優先於這個預設。
 其他 profile 的 generic channel 仍保持 OTHER，必須由使用者在 Device Monitor 選定。
 
+預設、互補補齊與 `setRole()` 對調實作在 `artisan-android` 的 `ChannelSemanticStore`。
+App 只建立 `ChannelSemanticStore(context)` 並顯示結果。兩個通道都已存成 `OTHER` 的烘焙快照
+仍由 `chartDefinitions` 標成「溫度 A／溫度 B」，不套用 OLOMO 預設。
+
 Session start 會 snapshot semantic mapping。RUNNING 途中修改 mapping 只影響未來 Session，不重寫目前 Session 的歷史語意。

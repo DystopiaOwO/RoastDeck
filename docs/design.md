@@ -185,11 +185,13 @@ Future schema changes must follow this process:
 
 ### Built-in OLOMO factory default
 
-`BuiltInDeviceProfiles.OLOMO` is the factory default with ID `olomo`. Its current
+`BuiltInDeviceProfiles.OLOMO` is the factory default with ID `olomo`. It lives in
+`artisan-android` so a consumer of that module can use the same profile. Its current
 verified code baseline contains the OLOMO-specific SPP/discovery values, Modbus
 timeout, two channels, scale `0.1`, and `3000 ms` polling interval. The complete
 device-specific evidence and remaining hardware assumptions live in
-[`devices/OLOMO.md`](devices/OLOMO.md).
+[`devices/OLOMO.md`](devices/OLOMO.md). Pairing PIN and vendor settings-file names
+are documented there and are not part of the shared profile object.
 
 The built-in profile is always available to the registry and cannot be replaced
 by an external profile. OLOMO-specific values must remain in the OLOMO profile or

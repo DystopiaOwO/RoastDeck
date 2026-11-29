@@ -159,7 +159,7 @@ input1slave = 1
 input2slave = 2
 ```
 
-2026-11-19 的 OLOMO 實機結論與這份設定檔相反：Slave 1 的探頭是豆溫，Slave 2 是環境溫。沒有自訂通道設定時，App 只對內建 OLOMO profile 使用這個預設：
+2026-11-19 的 OLOMO 實機結論與這份設定檔相反：Slave 1 的探頭是豆溫，Slave 2 是環境溫。沒有自訂通道設定時，`artisan-android` 的 `defaultChannelSemanticRole` / `ChannelSemanticStore` 只對內建 OLOMO profile 使用這個預設：
 
 ```text
 Channel 1 / Slave 1 = 豆溫（BT）
@@ -167,6 +167,8 @@ Channel 2 / Slave 2 = 環境溫／爐溫（ET）
 ```
 
 設備監控頁的通道對應仍可把兩者對調。對調會同時保存兩個通道，避免只改一邊後另一邊掉成「其他」。`channel-semantic-mapping` 裡已經存下的角色不會因為這次預設改變而被改寫；已結束的烘焙紀錄沿用開始當下寫入的語意快照。其他 profile 仍不依通道順序猜測 BT／ET。
+
+只存下一個 BT 或 ET 時，把該通道改成「其他」會把尚未存檔的另一側寫成當時的互補角色，避免缺的那一側改讀成新預設、把原本的 BT 吃掉。另一側已經有自己的鍵時，設成「其他」不會改它。
 
 ## Polling
 
