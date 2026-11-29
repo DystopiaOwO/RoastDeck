@@ -147,6 +147,61 @@ class ChannelSemanticRoleDefaultsTest {
         assertEquals("NOT_A_ROLE", preferences.values["olomo::channel-1"])
     }
 
+    @Test
+    fun snapshotWithBothChannelsOtherDoesNotApplyTheOlomoDefault() {
+        val preferences = MemoryChannelSemanticPreferences()
+        preferences.values["olomo::channel-1"] = RoastChannelSemanticRole.OTHER.name
+        preferences.values["olomo::channel-2"] = RoastChannelSemanticRole.OTHER.name
+        val before = preferences.values.toMap()
+        val store = ChannelSemanticStore(preferences)
+
+        assertEquals(
+            mapOf(
+                "channel-1" to RoastChannelSemanticRole.OTHER,
+                "channel-2" to RoastChannelSemanticRole.OTHER,
+            ),
+            store.snapshot(BuiltInDeviceProfiles.OLOMO),
+        )
+        assertEquals(before, preferences.values)
+    }
+
+    @Test
+    fun setRoleOtherOnTheOnlySavedTemperatureKeyKeepsTheImpliedPartner() {
+        assertOtherMaterializesPartner("channel-1", RoastChannelSemanticRole.ET, RoastChannelSemanticRole.BT)
+        assertOtherMaterializesPartner("channel-1", RoastChannelSemanticRole.BT, RoastChannelSemanticRole.ET)
+        assertOtherMaterializesPartner("channel-2", RoastChannelSemanticRole.BT, RoastChannelSemanticRole.ET)
+        assertOtherMaterializesPartner("channel-2", RoastChannelSemanticRole.ET, RoastChannelSemanticRole.BT)
+    }
+
+    @Test
+    fun setRoleOtherOnAnUnsavedChannelDoesNotRewriteTheDefaultPartner() {
+        val preferences = MemoryChannelSemanticPreferences()
+        val store = ChannelSemanticStore(preferences)
+
+        store.setRole(BuiltInDeviceProfiles.OLOMO, "channel-1", RoastChannelSemanticRole.OTHER)
+
+        assertEquals(RoastChannelSemanticRole.OTHER, store.role(BuiltInDeviceProfiles.OLOMO, "channel-1"))
+        assertEquals(RoastChannelSemanticRole.ET, store.role(BuiltInDeviceProfiles.OLOMO, "channel-2"))
+        assertEquals(
+            mapOf("olomo::channel-1" to RoastChannelSemanticRole.OTHER.name),
+            preferences.values,
+        )
+    }
+
+    @Test
+    fun setRoleOtherLeavesAnAlreadyStoredPartnerUntouched() {
+        val preferences = MemoryChannelSemanticPreferences()
+        preferences.values["olomo::channel-1"] = RoastChannelSemanticRole.ET.name
+        preferences.values["olomo::channel-2"] = RoastChannelSemanticRole.BT.name
+        val store = ChannelSemanticStore(preferences)
+
+        store.setRole(BuiltInDeviceProfiles.OLOMO, "channel-1", RoastChannelSemanticRole.OTHER)
+
+        assertEquals(RoastChannelSemanticRole.OTHER, store.role(BuiltInDeviceProfiles.OLOMO, "channel-1"))
+        assertEquals(RoastChannelSemanticRole.BT, store.role(BuiltInDeviceProfiles.OLOMO, "channel-2"))
+        assertEquals(RoastChannelSemanticRole.BT.name, preferences.values["olomo::channel-2"])
+    }
+
     private fun assertSingleStoredPair(
         storedChannelId: String,
         storedRole: RoastChannelSemanticRole,
@@ -161,6 +216,24 @@ class ChannelSemanticRoleDefaultsTest {
         assertEquals(channelOne, store.role(BuiltInDeviceProfiles.OLOMO, "channel-1"))
         assertEquals(channelTwo, store.role(BuiltInDeviceProfiles.OLOMO, "channel-2"))
         assertEquals(before, preferences.values)
+    }
+
+    private fun assertOtherMaterializesPartner(
+        storedChannelId: String,
+        storedRole: RoastChannelSemanticRole,
+        partnerRole: RoastChannelSemanticRole,
+    ) {
+        val preferences = MemoryChannelSemanticPreferences()
+        preferences.values["olomo::$storedChannelId"] = storedRole.name
+        val store = ChannelSemanticStore(preferences)
+
+        store.setRole(BuiltInDeviceProfiles.OLOMO, storedChannelId, RoastChannelSemanticRole.OTHER)
+
+        val partnerId = if (storedChannelId == "channel-1") "channel-2" else "channel-1"
+        assertEquals(RoastChannelSemanticRole.OTHER, store.role(BuiltInDeviceProfiles.OLOMO, storedChannelId))
+        assertEquals(partnerRole, store.role(BuiltInDeviceProfiles.OLOMO, partnerId))
+        assertEquals(RoastChannelSemanticRole.OTHER.name, preferences.values["olomo::$storedChannelId"])
+        assertEquals(partnerRole.name, preferences.values["olomo::$partnerId"])
     }
 
     private class MemoryChannelSemanticPreferences : ChannelSemanticPreferences {

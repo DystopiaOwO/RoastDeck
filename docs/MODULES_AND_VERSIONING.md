@@ -4,17 +4,54 @@
 
 | Module | Owns | Must not own |
 | --- | --- | --- |
-| `artisan-core` | Roast profile metadata, `RoastSample`, `RoastSession`, snapshots, RoR, roast events, session serialization and persistence contracts | Android, Compose, chart libraries, Bluetooth, Modbus, vendor profiles |
-| `artisan-android` | Generic `DeviceProfile` API and registry, generic transport/protocol contracts, Bluetooth Classic SPP and Modbus RTU adapters | App UI and vendor/factory profiles such as OLOMO |
-| `app` | Compose screens, App lifecycle, OLOMO factory profile, and wiring concrete local persistence to core contracts | Public reusable domain contracts |
+| `artisan-core` | Roast profile metadata, `RoastSample`, `RoastSession`, snapshots, RoR, roast events, session serialization and persistence contracts, `RoastChannelSemanticRole` | Android, Compose, chart libraries, Bluetooth, Modbus, vendor profiles, channel-default policy |
+| `artisan-android` | Generic `DeviceProfile` API and registry, generic transport/protocol contracts, Bluetooth Classic SPP and Modbus RTU adapters, the public OLOMO factory profile, and OLOMO channel semantic defaults / swap store | App UI, chart labels, pairing PIN, vendor settings-file names, local paths |
+| `app` | Compose screens, App lifecycle, chart labels such as 「溫度 A／溫度 B」, and wiring `ChannelSemanticStore(context)` to the shared profile | A second copy of OLOMO defaults, swap rules, or the factory profile |
 
-The existing API packages are kept stable for this extraction: `uk.dystopiaowo.artisanmobile.roast`, `.profile`, `.transport`, `.protocol`, and `.domain`. CoffeeRoastAI imports the public roast domain API from `artisan-core`; it does not import Artisan UI or OLOMO implementation.
+The existing API packages are kept stable for this extraction: `uk.dystopiaowo.artisanmobile.roast`, `.profile`, `.transport`, `.protocol`, and `.domain`. CoffeeRoastAI imports the public roast domain API from `artisan-core` and may import the public OLOMO profile and channel store from `artisan-android`. It does not import Artisan UI.
 
 ## Public API surface
 
 `artisan-core` exposes the domain values and contracts CoffeeRoastAI needs: `RoastSession`, `RoastSample`, `RoastChannelReading`, `RoastSessionSnapshot`, `RoastEvent`, `RoastEventStore`, `RoastSessionRepository`, `RoastJournalRepository`, and versioned session serialization types. Persistence implementations remain replaceable behind those contracts.
 
-`artisan-android` exposes reusable `DeviceProfile` / registry contracts, Bluetooth device and SPP transport APIs, and the generic Modbus RTU client. The OLOMO profile definition remains in `app`; consumers can construct a `DeviceProfile` without depending on an OLOMO default.
+`artisan-android` exposes reusable `DeviceProfile` / registry contracts, Bluetooth device and SPP transport APIs, and the generic Modbus RTU client. It also exposes the public OLOMO factory profile and the channel semantic store. Consumers that only compile `artisan-core` and `artisan-android` can use those types without the Artisan `app` module.
+
+The shared OLOMO profile contains interoperability parameters only: profile id `olomo`, display name, the standard Bluetooth SPP UUID, the `OLOMO` discovery prefix, Modbus RTU timeout, the two temperature channels (slave, register, scale, unit), and the 3000 ms poll interval. Pairing PIN, vendor settings-file names, and local paths stay out of this module. `RoastChannelSemanticRole` stays in `artisan-core`; the default and swap policy that uses `DeviceProfile` stays in `artisan-android`.
+
+Public channel API, package `uk.dystopiaowo.artisanmobile.profile`:
+
+```kotlin
+object BuiltInDeviceProfiles {
+    const val OLOMO_PROFILE_ID: String
+    const val STANDARD_SPP_UUID: String
+    val OLOMO: DeviceProfile
+}
+
+fun defaultChannelSemanticRole(profileId: String?, channelId: String): RoastChannelSemanticRole
+
+class ChannelSemanticStore {
+    constructor(context: Context)
+    fun role(profile: DeviceProfile, channelId: String): RoastChannelSemanticRole
+    fun setRole(profile: DeviceProfile, channelId: String, role: RoastChannelSemanticRole)
+    fun clear(profile: DeviceProfile, channelId: String)
+    fun snapshot(profile: DeviceProfile): Map<String, RoastChannelSemanticRole>
+}
+```
+
+`RoastChannelSemanticRole` (`ET`, `BT`, `OTHER`) is `uk.dystopiaowo.artisanmobile.roast.RoastChannelSemanticRole` in `artisan-core`. Android persistence uses SharedPreferences file `channel-semantic-mapping` and keys `<profileId>::<channelId>`. Reading does not write. A consumer that only needs the unresolved default can call `defaultChannelSemanticRole` without a store.
+
+```kotlin
+implementation("uk.dystopiaowo.artisan:artisan-android:0.1.0")
+// artisan-android exposes artisan-core as api, so RoastChannelSemanticRole is available.
+// Direct core coordinate: uk.dystopiaowo.artisan:artisan-core:0.1.0
+
+val profile = BuiltInDeviceProfiles.OLOMO
+val store = ChannelSemanticStore(context)
+val roles = store.snapshot(profile) // no saved keys: channel-1 = BT, channel-2 = ET
+store.setRole(profile, "channel-1", RoastChannelSemanticRole.ET) // also writes channel-2 = BT
+```
+
+ART-69 adds this API on the existing unpublished `0.1.0` coordinates. This change does not publish a Maven artifact or tag. CoffeeRoastAI keeps the `0.1.0` dependency lines and advances the submodule gitlink. The patch-version rule above applies when a version is actually published.
 
 ## Version and compatibility policy
 
@@ -28,7 +65,7 @@ Every public API change must be visible in the module source diff and in this AP
 
 ## Dependency and pin strategy
 
-CoffeeRoastAI uses a Gradle composite build backed by an Artisan Mobile Git submodule at `android-app/external/artisan-mobile`. The CoffeeRoastAI Git tree records the submodule commit, so it pins an immutable source SHA without copying reusable code. Its dependency declaration names `uk.dystopiaowo.artisan:artisan-core:0.1.0`; Gradle composite substitution resolves that coordinate from the pinned checkout. Keep the declared module version and gitlink SHA together in every upgrade.
+CoffeeRoastAI uses a Gradle composite build backed by an Artisan Mobile Git submodule at `android-app/external/artisan-mobile`. The CoffeeRoastAI Git tree records the submodule commit, so it pins an immutable source SHA without copying reusable code. Its dependency declarations name `uk.dystopiaowo.artisan:artisan-core:0.1.0` and `uk.dystopiaowo.artisan:artisan-android:0.1.0`; Gradle composite substitution resolves those coordinates from the pinned checkout. Keep the declared module version and gitlink SHA together in every upgrade.
 
 Normal CoffeeRoastAI setup:
 

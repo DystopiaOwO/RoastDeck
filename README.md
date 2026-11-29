@@ -27,7 +27,7 @@ App 維護一個目前啟用的 `activeProfile`：
 
 ## 可重用 modules
 
-烘焙 domain 與 Android 裝置能力已拆成兩個可版本化的 Gradle modules：`artisan-core` 是純 Kotlin/JVM 的 session、sample、RoR、event 與 persistence API；`artisan-android` 提供通用 Device Profile、Bluetooth SPP、Modbus 與 Android transport adapters。Artisan App 是這些 modules 的消費者；OLOMO factory profile 與 Compose UI 留在 App。模組 ownership、public API、依賴 pin 與升級規則見 [`docs/MODULES_AND_VERSIONING.md`](docs/MODULES_AND_VERSIONING.md)。
+烘焙 domain 與 Android 裝置能力已拆成兩個可版本化的 Gradle modules：`artisan-core` 是純 Kotlin/JVM 的 session、sample、RoR、event 與 persistence API；`artisan-android` 提供通用 Device Profile、Bluetooth SPP、Modbus、Android transport adapters，以及可公開的 OLOMO factory profile 與通道語意 store。Artisan App 是這些 modules 的消費者；Compose UI 留在 App。模組 ownership、public API、依賴 pin 與升級規則見 [`docs/MODULES_AND_VERSIONING.md`](docs/MODULES_AND_VERSIONING.md)。
 ## 目標架構
 
 ```text

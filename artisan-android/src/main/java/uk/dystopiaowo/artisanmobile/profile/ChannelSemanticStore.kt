@@ -52,8 +52,13 @@ class ChannelSemanticStore internal constructor(
      * Saves [role] for [channelId]. Assigning ET or BT on an OLOMO temperature
      * channel keeps the other temperature channel as the complement and writes
      * that partner when it is currently BT or ET, including a re-save of the
-     * same role. Assigning OTHER leaves the partner untouched. Other profiles
-     * still exchange the channel that already holds the assigned role.
+     * same role. Other profiles still exchange the channel that already holds
+     * the assigned role.
+     *
+     * Assigning OTHER leaves an already stored partner untouched. When the
+     * partner has no stored key and this channel is currently BT or ET, the
+     * implied complement is written with OTHER. Otherwise that missing partner
+     * would be read as the OLOMO default and a saved BT could disappear.
      */
     fun setRole(profile: DeviceProfile, channelId: String, role: RoastChannelSemanticRole) {
         require(profile.channels.any { it.id == channelId }) { "unknown profile channel: $channelId" }
@@ -75,6 +80,16 @@ class ChannelSemanticStore internal constructor(
                         updates[key(profile.id, holder.id)] = current.name
                     }
                 }
+            }
+        } else if (role == RoastChannelSemanticRole.OTHER) {
+            val partnerId = olomoTemperaturePartner(profile, channelId)
+            val currentExplicit = explicitRole(profile.id, channelId)
+            if (
+                partnerId != null &&
+                explicitRole(profile.id, partnerId) == null &&
+                (currentExplicit == RoastChannelSemanticRole.BT || currentExplicit == RoastChannelSemanticRole.ET)
+            ) {
+                updates[key(profile.id, partnerId)] = complement(currentExplicit).name
             }
         }
         preferences.putStrings(updates)
@@ -159,9 +174,8 @@ private class AndroidChannelSemanticPreferences(
 
 /**
  * OLOMO defaults follow the 2026-11-19 hardware conclusion: channel 1 is BT
- * (bean) and channel 2 is ET (environment). `artisan_olomo_211012.aset`
- * recorded the opposite input numbers; saved user mappings still override this.
- * Other profiles require an explicit semantic name or a saved mapping.
+ * (bean) and channel 2 is ET (environment). Saved user mappings still override
+ * this. Other profiles require an explicit semantic name or a saved mapping.
  */
 fun defaultChannelSemanticRole(profileId: String?, channelId: String): RoastChannelSemanticRole {
     val normalizedChannelId = channelId.trim().lowercase(Locale.US)
