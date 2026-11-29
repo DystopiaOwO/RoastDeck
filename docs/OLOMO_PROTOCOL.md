@@ -177,24 +177,14 @@ Scaled value
 
 ## 7. BT / ET Mapping
 
-目前 **尚未確認**：
+2026-11-19 實機結論：
 
 ```text
-Slave 1 = BT or ET ?
-Slave 2 = BT or ET ?
+Slave 1 / Channel 1 = BT（豆溫）
+Slave 2 / Channel 2 = ET（環境溫／爐溫）
 ```
 
-雖然原 Artisan profile 有 `ET` 與 `BT` 曲線名稱，但不能僅靠 input 編號直接推定實體探針 mapping。
-
-實機驗證方式：
-
-1. App 先顯示 `Channel 1` / `Channel 2`
-2. 單獨加熱一支探針
-3. 觀察哪個 channel 上升
-4. 確認 mapping
-5. 再更新預設名稱
-
-在確認前，App 必須允許 Channel mapping，不應在 transport / protocol layer 寫死 BT / ET。
+`artisan_olomo_211012.aset` 的 `arduinoETChannel = 1`、`arduinoBTChannel = 2` 與探頭實際語意相反，不再作為 App 預設。沒有自訂設定時只在 OLOMO profile 套用上述預設；設備頁仍可對調，已保存的對應優先。Transport 與通用 Modbus parser 不寫死 BT / ET。
 
 ## 8. Polling
 
@@ -270,7 +260,6 @@ v0.1 UI 必須保留可折疊 Debug panel：
 
 - Android 是否可直接使用標準 SPP UUID 建立 RFCOMM socket
 - 實際裝置是否回報可用 UUID / service record
-- Slave 1 / Slave 2 對應 BT / ET
 - `0.1` scale 是否與所有韌體版本一致
 - 3000 ms 以下 polling interval 的穩定度
 - 是否有額外 register（火力、風門、轉速等）可讀寫

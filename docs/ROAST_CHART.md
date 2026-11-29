@@ -7,10 +7,9 @@ Modbus、OLOMO 或 register。
 ## 語意 mapping
 
 曲線定義由畫面 coordinator / Profile mapping 提供 `channelId`、顯示名稱與單位。
-OLOMO 的官方設定檔已提供通道語意：`input1`／Slave 1 是 ET（爐溫），
-`input2`／Slave 2 是 BT（豆溫）。因此內建 OLOMO profile 顯示
-`爐溫（ET）`／`豆溫（BT）`；其他 profile 仍需明確名稱或使用者 mapping，
-不依通道位置猜測。
+沒有自訂設定時，內建 OLOMO profile 依 2026-11-19 實機結論顯示
+`豆溫（BT）`（channel 1／Slave 1）與 `爐溫（ET）`（channel 2／Slave 2）。
+其他 profile 仍需明確名稱或使用者 mapping，不依通道位置猜測。
 
 ## 時間軸與缺值
 

@@ -76,11 +76,10 @@ Profile 不存在 / 損毀 / 無效
 
 ### OLOMO 實機 Gate
 
-`ART-8` 是 v0.1 的實機收尾 Gate，確認目前仍屬推定的設備行為：
+`ART-8` 是 v0.1 的實機收尾 Gate。無自訂設定時 Slave 1 = BT、Slave 2 = ET（ART-67）。下列設備行為目前仍屬推定：
 
 - Android 標準 SPP / RFCOMM 實機連線
 - Modbus RTU 雙 channel 長時間 polling
-- Slave 1 / Slave 2 的 BT / ET semantic mapping
 - raw value → °C 的 scale
 - reconnect / timeout / malformed response 行為
 - Debug TX / RX / latency / CRC / raw / scaled data

@@ -96,7 +96,7 @@ OLOMO 已知規格以 `docs/devices/OLOMO.md` 為準。
 
 - Bluetooth Classic / SPP 仍需以 `ART-8` 實機確認
 - 不要硬編碼未驗證的 UUID fallback
-- 不要先假定 Slave 1 / Slave 2 對應 BT / ET
+- OLOMO 在沒有自訂通道設定時，channel 1 / Slave 1 = BT、channel 2 / Slave 2 = ET（2026-11-19 實機結論）。已保存的通道對應不要覆蓋。其他裝置不得依通道順序推定 BT / ET
 - `0.1` scale 在 Protocol Freeze 前仍視為待驗證
 - polling v0.1 先維持 `3000 ms`
 
