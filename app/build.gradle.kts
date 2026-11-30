@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "uk.dystopiaowo.artisanmobile"
+    namespace = "uk.dystopiaowo.roastdeck"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "uk.dystopiaowo.artisanmobile"
+        applicationId = "uk.dystopiaowo.roastdeck"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
