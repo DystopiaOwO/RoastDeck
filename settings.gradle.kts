@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "artisan-mobile"
+rootProject.name = "roastdeck"
 include(":app", ":artisan-core", ":artisan-android")
