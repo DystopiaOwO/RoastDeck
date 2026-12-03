@@ -1,54 +1,82 @@
 # RoastDeck
 
-**RoastDeck** 是一款獨立的 Android 開源咖啡烘焙監控 App（Apache License 2.0），支援 **OLOMO 藍牙烘豆機**（Bluetooth Classic SPP + Modbus RTU）即時溫度取樣、烘焙曲線／RoR 記錄、事件標記，以及相容 [Artisan](https://github.com/artisan-roaster-scope/artisan) 的 **`.alog` 檔案匯出**。
+English | [繁體中文](README.zh-TW.md)
 
-專案目標不是綁定單一烘豆機或公板，而是建立可擴充的裝置架構，讓不同設備透過各自的 Device Profile / Driver 接入。目前第一個內建支援的裝置為 **OLOMO 藍牙烘豆機**，同時也是首次啟動時尚未載入其他設定檔的內建預設 Profile。
+**RoastDeck** is an independent open-source Android coffee roasting monitor (Apache License 2.0) supporting **OLOMO Bluetooth coffee roasters** (Bluetooth Classic SPP + Modbus RTU) with live temperature sampling, roast curves / RoR tracking, roast event markers, and **`.alog` export** compatible with [Artisan](https://github.com/artisan-roaster-scope/artisan).
 
-> **獨立專案聲明（Disclaimer）**：RoastDeck 為獨立開發與維護的開源專案，與 [Artisan](https://github.com/artisan-roaster-scope/artisan) 官方專案及其維護者沒有任何隸屬、合作或背書關係（RoastDeck is an independent open-source project and is not affiliated with, endorsed by, or sponsored by the [Artisan](https://github.com/artisan-roaster-scope/artisan) project or its maintainers）。本專案僅提供相容於 Artisan 的 `.alog` 檔案匯出格式。
+Rather than tying the app to a single roaster or control board, RoastDeck is built around an extensible device architecture where different roasters connect via Device Profiles and Drivers. **OLOMO** is the first built-in supported roaster and serves as the factory default profile on first launch.
 
-## 核心功能
+> **Disclaimer**: RoastDeck is an independent open-source project and is not affiliated with, endorsed by, or sponsored by the [Artisan](https://github.com/artisan-roaster-scope/artisan) project or its maintainers. RoastDeck only provides `.alog` file export compatible with Artisan.
 
-- **OLOMO 藍牙烘豆機連線**：透過 Android Bluetooth Classic SPP 與通用 Modbus RTU（FC03）讀取豆溫（BT）與環境溫／爐溫（ET）。
-- **即時烘焙工作台**：即時 ET / BT 烘焙曲線、RoR 計算、投豆／脫水結束／一爆／出豆等烘焙事件記錄與本機持久化保存。
-- **`.alog` 匯出**：將完成的烘焙紀錄匯出為相容於 [Artisan](https://github.com/artisan-roaster-scope/artisan) 的 `.alog` 檔案，方便在桌面端檢視與分析（格式規格見 [`docs/ALOG_EXPORT.md`](docs/ALOG_EXPORT.md)）。
-- **可擴充 Device Profile**：可透過本機 JSON 匯入與切換不同機器設定檔。
+## Key Features
 
-> 完整開發路線與實機驗證狀態見 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
+- **OLOMO Bluetooth Roaster Connection**: Reads Bean Temperature (BT) and Environment Temperature (ET) over Android Bluetooth Classic SPP using standard Modbus RTU (FC03).
+- **Live Roast Workbench**: Real-time ET / BT roast curves, Rate of Rise (RoR) calculation, roast event markers (Charge, Turning Point, Dry End, First Crack, Second Crack, Drop, Custom), and local session persistence.
+- **`.alog` Export**: Export completed roast sessions to `.alog` files compatible with [Artisan](https://github.com/artisan-roaster-scope/artisan) for desktop review and analysis (see [`docs/ALOG_EXPORT.md`](docs/ALOG_EXPORT.md)).
+- **Extensible Device Profiles**: Import and switch roaster profiles via local JSON without rewriting the roast session core.
+- **Offline-First & Private**: Works completely offline with no `INTERNET` permission, tracking, or cloud dependencies.
 
-## Profile 行為
+> See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the development roadmap and hardware verification status.
 
-App 維護一個目前啟用的 `activeProfile`：
+## Download & Install
+
+### 1. Download the APK
+
+- Download the latest APK and `.sha256` checksum from **[GitHub Releases](https://github.com/DystopiaOwO/RoastDeck/releases)**.
+- Requires **Android 8.0 (API 26)** or later.
+- *(Optional)* Verify the download integrity using the attached `.sha256` file:
+  ```bash
+  sha256sum -c roastdeck-<version>.apk.sha256
+  ```
+
+### 2. Install on Android
+
+1. Open the downloaded `.apk` file on your Android phone or tablet.
+2. When prompted, allow **Install unknown apps** for your browser or file manager.
+3. Confirm the installation and launch **RoastDeck**.
+
+### 3. Pair OLOMO & Export `.alog`
+
+1. Power on your **OLOMO** roaster and open **Android Settings → Bluetooth**.
+2. Pair with your `OLOMO` device (name prefix `OLOMO`, e.g. `OLOMO_...` or `OLOMO-...`) using PIN **`1234`**.
+3. Open **RoastDeck**, grant Bluetooth permissions (Android 12+), select your paired OLOMO device on the Devices screen, and connect.
+4. Start a roast session to monitor live BT/ET curves, RoR, and mark roast events.
+5. After finishing a roast, open the session in **History** and tap **Export `.alog`** to save or share an Artisan-compatible `.alog` file.
+
+## Profile Behavior
+
+The app maintains a single `activeProfile`:
 
 ```text
-第一次啟動
-→ 預設載入內建 OLOMO Profile
+First launch
+→ Loads the built-in OLOMO profile by default
 
-之後載入新的機器 Profile
-→ 新 Profile 立即成為 activeProfile
-→ 保存為新的預設
+Import / select a new Device Profile
+→ New profile immediately becomes activeProfile
+→ Persisted as the new default
 
-下次啟動
-→ 優先還原上次使用的 Profile
-→ 若該 Profile 無效或不存在，再 fallback 到 OLOMO
+Next launch
+→ Restores the last used profile first
+→ Falls back to OLOMO if the saved profile is missing or invalid
 ```
 
-目前設備頁依啟用的 Profile 篩選已配對裝置；內建 OLOMO 的名稱前綴為 `OLOMO`，其他 Profile 使用各自的 matcher。首次使用時，先在 Android 藍牙設定中配對，再回 App 選取設備。
+The Devices screen filters paired Bluetooth devices according to the active profile's matcher (prefix `OLOMO` for the built-in OLOMO profile). Pair the device in Android Bluetooth settings first, then select it inside RoastDeck.
 
-## 可重用 Modules
+## Reusable Modules
 
-烘焙 domain 與 Android 裝置能力已拆成兩個可版本化的 Gradle modules：
+The roasting domain and Android device layers are separated into two versioned Gradle modules:
 
-- `:artisan-core` — 純 Kotlin/JVM 的 session、sample、RoR、event 與 persistence API。
-- `:artisan-android` — 通用 Device Profile、Bluetooth SPP、Modbus、Android transport adapters，以及可公開的 OLOMO factory profile 與通道語意 store。
+- `:artisan-core` — Pure Kotlin/JVM roast session, sample, RoR, event, persistence, and `.alog` export APIs.
+- `:artisan-android` — Generic Device Profile, Bluetooth SPP, Modbus RTU, Android transport adapters, plus the built-in OLOMO factory profile and channel semantic store.
 
-RoastDeck App（`:app`，`applicationId` / `namespace` 為 `uk.dystopiaowo.roastdeck`）是這些 modules 的消費者，Compose UI 留在 App 內。為維持既有外部專案（如 composite build 消費者）的相容性，`:artisan-core` 與 `:artisan-android` 目前保留原有模組名稱與 Maven 座標（`uk.dystopiaowo.artisan:*`）。模組 ownership、public API、依賴 pin 與升級規則見 [`docs/MODULES_AND_VERSIONING.md`](docs/MODULES_AND_VERSIONING.md)。
+The RoastDeck app (`:app`, `applicationId` / `namespace` = `uk.dystopiaowo.roastdeck`) consumes these modules and hosts the Jetpack Compose UI. To preserve compatibility with existing composite-build consumers, `:artisan-core` and `:artisan-android` currently retain their original module names and Maven coordinates (`uk.dystopiaowo.artisan:*`). See [`docs/MODULES_AND_VERSIONING.md`](docs/MODULES_AND_VERSIONING.md) for ownership, public APIs, and versioning rules.
 
-## 目標架構
+## Architecture
 
 ```text
-Android 手機 / 平板（RoastDeck）
+Android Phone / Tablet (RoastDeck)
     │
-    ├─ Mobile UI
+    ├─ Mobile UI (Jetpack Compose)
     ├─ Roast Session / Presentation
     ├─ Profile Registry / Active Profile Store
     ├─ Roaster Device Driver
@@ -56,10 +84,10 @@ Android 手機 / 平板（RoastDeck）
     └─ Transport
 ```
 
-第一條實作路徑：
+First hardware path (OLOMO):
 
 ```text
-內建 OLOMO Profile
+Built-in OLOMO Profile
     ↓
 OLOMO Device Driver
     ↓
@@ -68,7 +96,7 @@ Modbus RTU Client
 Bluetooth RFCOMM Transport
 ```
 
-設備層向上提供標準化 sample stream：
+Standardized sample flow into the roast core:
 
 ```text
 Device Driver
@@ -83,19 +111,17 @@ Roast Session Core
     └─ .alog Export
 ```
 
-未來可以加入其他 Bluetooth、BLE、USB Serial、TCP / WebSocket 或不同協議設備，而不需要重寫 Roast Session、圖表、RoR 或歷史資料核心。
+Additional transports (BLE, USB Serial, TCP / WebSocket) or protocols can be added without modifying the Roast Session, Chart, RoR, or History core. See [`docs/DEVICE_ARCHITECTURE.md`](docs/DEVICE_ARCHITECTURE.md) for details.
 
-詳細分層見 [`docs/DEVICE_ARCHITECTURE.md`](docs/DEVICE_ARCHITECTURE.md)。
+## First Supported Device: OLOMO
 
-## 第一個支援裝置：OLOMO
+Known OLOMO specifications:
 
-目前已知 OLOMO 條件：
-
-| 項目 | 設定 |
+| Item | Setting |
 | --- | --- |
-| Role | 內建 factory default Profile |
-| Device matcher | 名稱 prefix `OLOMO`（涵蓋 `OLOMO_` 和 `OLOMO-`） |
-| Wireless | Bluetooth，配對後使用 SPP |
+| Role | Built-in factory default profile |
+| Device matcher | Name prefix `OLOMO` (covers `OLOMO_` and `OLOMO-`) |
+| Wireless | Bluetooth, SPP after pairing |
 | Pairing PIN | `1234` |
 | Transport | Bluetooth Classic / SPP |
 | Serial | `9600 / 8N1` |
@@ -106,43 +132,50 @@ Roast Session Core
 | Default scale | `0.1` |
 | Initial polling | `3000 ms` |
 
-沒有自訂通道設定時，內建語意為 Channel 1 / Slave 1 對應豆溫（BT），Channel 2 / Slave 2 對應環境溫／爐溫（ET）。使用者可在設備頁對調通道，已保存的對應不會被預設覆蓋。
+Without custom channel overrides, Channel 1 / Slave 1 maps to Bean Temperature (BT) and Channel 2 / Slave 2 maps to Environment Temperature (ET). You can swap channels on the Devices screen, and saved mappings are preserved across launches.
 
-完整 OLOMO 資料見 [`docs/devices/OLOMO.md`](docs/devices/OLOMO.md)。
+See [`docs/devices/OLOMO.md`](docs/devices/OLOMO.md) for full OLOMO documentation.
 
-## 建置與測試
+## Build & Test from Source
 
-需要 JDK 17 與 Android SDK（`compileSdk 36`、`minSdk 26`）：
+Requires **JDK 17** and **Android SDK** (`compileSdk 36`, `minSdk 26`):
 
 ```bash
-./gradlew :artisan-core:test :artisan-android:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug
+./gradlew :artisan-core:test :artisan-android:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:lintDebug :artisan-android:lintDebug
 ```
 
-## 技術方向
+### Automated Releases
 
-- Kotlin / 原生 Android（`minSdk 26`）
-- Jetpack Compose
-- Transport / Protocol / Device Driver / Roast Session / UI 分層
-- 優先本機、離線可用
-- 不加入不必要的 `INTERNET` 權限、追蹤或雲端相依
+Pushing a version tag matching `v*` (e.g. `v0.1.0`) or running the **Release APK** workflow manually builds and publishes an APK with a `.sha256` checksum to [GitHub Releases](https://github.com/DystopiaOwO/RoastDeck/releases):
 
-## 文件
+- When repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` are configured, the workflow builds a signed release APK (`roastdeck-<tag>.apk`).
+- When those secrets are not configured, it falls back to a debug-signed preview APK (`roastdeck-<tag>-debug.apk`).
 
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Roadmap 與里程碑規劃
-- [`docs/APP_ARCHITECTURE.md`](docs/APP_ARCHITECTURE.md) — App 架構設計
-- [`docs/DEVICE_ARCHITECTURE.md`](docs/DEVICE_ARCHITECTURE.md) — 通用裝置分層、Profile 啟用與擴充原則
-- [`docs/ALOG_EXPORT.md`](docs/ALOG_EXPORT.md) — Artisan `.alog` 匯出格式相容說明
-- [`docs/ROAST_SESSION.md`](docs/ROAST_SESSION.md) — Roast Session Core 與標準化 sample 契約
-- [`docs/ROAST_CHART.md`](docs/ROAST_CHART.md) — 即時烘焙曲線與 semantic mapping
-- [`docs/ROAST_ROR.md`](docs/ROAST_ROR.md) — RoR 計算與 smoothing 契約
-- [`docs/ROAST_EVENTS.md`](docs/ROAST_EVENTS.md) — Roast Event model 與操作規則
-- [`docs/ROAST_PERSISTENCE.md`](docs/ROAST_PERSISTENCE.md) — 本機 Session 持久化與 schema migration
-- [`docs/devices/OLOMO.md`](docs/devices/OLOMO.md) — OLOMO Device Profile 規格
-- [`docs/MODULES_AND_VERSIONING.md`](docs/MODULES_AND_VERSIONING.md) — reusable modules、public API、固定版本與升級規則
-- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — 開發流程與 PR 規範
+## Tech Stack
 
-## 授權（License）
+- Kotlin / Native Android (`minSdk 26`)
+- Jetpack Compose (Material 3)
+- Layered Transport / Protocol / Device Driver / Roast Session / UI architecture
+- Local-first and offline-capable
+- No unnecessary `INTERNET` permission, analytics, or cloud lock-in
 
-本專案採 **Apache License 2.0** 授權，詳見 [`LICENSE`](LICENSE)。
+## Documentation
 
-UI 字型（Poppins、Noto Sans TC 思源黑體）透過 Android Google Fonts Downloadable Fonts 載入並採 **SIL Open Font License 1.1** 授權，完整版權與第三方聲明見 [`NOTICE`](NOTICE)。
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Roadmap and milestones
+- [`docs/APP_ARCHITECTURE.md`](docs/APP_ARCHITECTURE.md) — App architecture design
+- [`docs/DEVICE_ARCHITECTURE.md`](docs/DEVICE_ARCHITECTURE.md) — Device layering, profile activation, and extensibility
+- [`docs/ALOG_EXPORT.md`](docs/ALOG_EXPORT.md) — Artisan `.alog` export format compatibility
+- [`docs/ROAST_SESSION.md`](docs/ROAST_SESSION.md) — Roast Session core and standardized sample contract
+- [`docs/ROAST_CHART.md`](docs/ROAST_CHART.md) — Live roast chart and semantic mapping
+- [`docs/ROAST_ROR.md`](docs/ROAST_ROR.md) — RoR calculation and smoothing contract
+- [`docs/ROAST_EVENTS.md`](docs/ROAST_EVENTS.md) — Roast Event model and rules
+- [`docs/ROAST_PERSISTENCE.md`](docs/ROAST_PERSISTENCE.md) — Local session persistence and schema migration
+- [`docs/devices/OLOMO.md`](docs/devices/OLOMO.md) — OLOMO Device Profile specification
+- [`docs/MODULES_AND_VERSIONING.md`](docs/MODULES_AND_VERSIONING.md) — Reusable modules, public API, and versioning rules
+- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — Development workflow and PR conventions
+
+## License
+
+This project is licensed under the **Apache License 2.0**. See [`LICENSE`](LICENSE) for details.
+
+UI fonts (**Poppins** and **Noto Sans TC**) are loaded via Android Google Fonts Downloadable Fonts and licensed under the **SIL Open Font License 1.1**. See [`NOTICE`](NOTICE) for full copyright and third-party notices.
