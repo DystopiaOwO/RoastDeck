@@ -33,6 +33,7 @@ import uk.dystopiaowo.roastdeck.ui.components.ArtisanStatusKind
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanSurface
 import uk.dystopiaowo.roastdeck.ui.theme.ArtisanTheme
 import uk.dystopiaowo.roastdeck.ui.theme.ThemeMode
+import uk.dystopiaowo.roastdeck.ui.theme.tabularNumerals
 import uk.dystopiaowo.roastdeck.ui.roast.RoastChart
 import uk.dystopiaowo.roastdeck.ui.roast.RoastChartChannelDefinition
 
@@ -142,7 +143,7 @@ fun MonitorScreen(
                 Text(
                     text = "最後更新：${state.lastUpdate}",
                     color = colors.textSecondary,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.tabularNumerals(),
                 )
                 Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                 ArtisanAction(
@@ -194,13 +195,13 @@ fun MonitorScreen(
                         "最新資料：${latest.readings.size} 個通道 · 經過 ${elapsedLabel(latest.elapsedMillis)}"
                     } ?: "尚未收到資料",
                     color = colors.textSecondary,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.tabularNumerals(),
                 )
                 Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                 Text(
                     text = "已接收 ${roastSession.samples.size} 筆資料",
                     color = colors.textSecondary,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.tabularNumerals(),
                 )
                 Spacer(modifier = Modifier.height(ArtisanTheme.tokens.spacing.compact))
                 Row(

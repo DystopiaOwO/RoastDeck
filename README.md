@@ -144,3 +144,5 @@ Roast Session Core
 ## 授權（License）
 
 本專案採 **Apache License 2.0** 授權，詳見 [`LICENSE`](LICENSE)。
+
+UI 字型（Poppins、Noto Sans TC 思源黑體）透過 Android Google Fonts Downloadable Fonts 載入並採 **SIL Open Font License 1.1** 授權，完整版權與第三方聲明見 [`NOTICE`](NOTICE)。

@@ -39,6 +39,7 @@ data class ArtisanTypography(
     val metricValueSize: TextUnit = 38.sp,
     val metricUnitSize: TextUnit = 16.sp,
     val debugValueSize: TextUnit = 14.sp,
+    val tabularFeatureSettings: String = TABULAR_NUMERALS_FEATURE,
 )
 
 @Immutable

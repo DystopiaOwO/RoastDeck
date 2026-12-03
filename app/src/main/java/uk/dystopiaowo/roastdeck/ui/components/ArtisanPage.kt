@@ -13,11 +13,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import uk.dystopiaowo.roastdeck.R
+import uk.dystopiaowo.roastdeck.ui.theme.ArtisanBrandFontFamily
 import uk.dystopiaowo.roastdeck.ui.theme.ArtisanTheme
+import uk.dystopiaowo.roastdeck.ui.theme.ArtisanUiFontFamily
 
 /** The viewport owns insets; only its inner content scrolls. */
 @Composable
@@ -49,8 +50,14 @@ fun ArtisanPageHeader(
             if (actionLabel != null && onAction != null) {
                 TextButton(onClick = onAction) { Text(actionLabel) }
             } else {
-                Text(if (compact) title else stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium.copy(fontFamily = if (compact) FontFamily.Default else FontFamily.Serif),
-                    color = ArtisanTheme.colors.textSecondary)
+                Text(
+                    if (compact) title else stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = if (compact) ArtisanUiFontFamily else ArtisanBrandFontFamily,
+                        fontWeight = if (compact) FontWeight.Medium else FontWeight.SemiBold,
+                    ),
+                    color = ArtisanTheme.colors.textSecondary,
+                )
             }
         }
         if (!compact) Text(title, color = ArtisanTheme.colors.textPrimary,

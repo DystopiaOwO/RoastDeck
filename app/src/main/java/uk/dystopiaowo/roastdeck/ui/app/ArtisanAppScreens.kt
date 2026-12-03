@@ -43,7 +43,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.heightIn
@@ -77,7 +76,9 @@ import uk.dystopiaowo.roastdeck.ui.monitor.MonitorConnectionUiState
 import uk.dystopiaowo.roastdeck.ui.monitor.MonitorUiState
 import uk.dystopiaowo.roastdeck.ui.roast.RoastChart
 import uk.dystopiaowo.roastdeck.ui.roast.RoastChartChannelDefinition
+import uk.dystopiaowo.roastdeck.ui.theme.ArtisanNumericFontFamily
 import uk.dystopiaowo.roastdeck.ui.theme.ArtisanTheme
+import uk.dystopiaowo.roastdeck.ui.theme.tabularNumerals
 
 enum class ArtisanAppScreen {
     HOME,
@@ -320,8 +321,14 @@ private fun WorkspaceIdentity(session: RoastSessionSnapshot) {
 private fun WorkspaceClock(elapsedMillis: Long) {
     Column {
         Text("經過時間", style = MaterialTheme.typography.labelMedium, color = ArtisanTheme.colors.textSecondary)
-        Text(elapsedLabel(elapsedMillis), color = ArtisanTheme.colors.accent,
-            style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Monospace))
+        Text(
+            elapsedLabel(elapsedMillis),
+            color = ArtisanTheme.colors.accent,
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontFamily = ArtisanNumericFontFamily,
+                fontWeight = FontWeight.SemiBold,
+            ).tabularNumerals(),
+        )
     }
 }
 @Composable
@@ -428,14 +435,20 @@ internal fun RoastSummary(session: RoastPersistedSession) {
         Text(session.beanName, style = MaterialTheme.typography.headlineMedium,
             color = ArtisanTheme.colors.textPrimary)
         Text(formatDateTime(requireNotNull(session.snapshot.startTimeMillis)),
-            style = MaterialTheme.typography.bodySmall, color = ArtisanTheme.colors.textSecondary)
+            style = MaterialTheme.typography.bodySmall.tabularNumerals(), color = ArtisanTheme.colors.textSecondary)
         Spacer(Modifier.height(ArtisanTheme.tokens.spacing.section))
         Text(stringResource(R.string.ui_duration), style = MaterialTheme.typography.labelMedium,
             color = ArtisanTheme.colors.textSecondary)
-        Text(elapsedLabel(session.snapshot.elapsedMillis), color = ArtisanTheme.colors.accent,
-            style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Monospace))
+        Text(
+            elapsedLabel(session.snapshot.elapsedMillis),
+            color = ArtisanTheme.colors.accent,
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontFamily = ArtisanNumericFontFamily,
+                fontWeight = FontWeight.SemiBold,
+            ).tabularNumerals(),
+        )
         Text(stringResource(R.string.ui_event_count, session.events.size),
-            style = MaterialTheme.typography.bodySmall, color = ArtisanTheme.colors.textSecondary)
+            style = MaterialTheme.typography.bodySmall.tabularNumerals(), color = ArtisanTheme.colors.textSecondary)
     }
 }
 
@@ -495,7 +508,7 @@ fun HistoryListScreen(
                     HorizontalDivider(color = ArtisanTheme.colors.border)
                     Spacer(Modifier.height(ArtisanTheme.tokens.spacing.compact))
                     Text("${elapsedLabel(session.snapshot.elapsedMillis)} · ${session.events.size} 個事件",
-                        color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                        color = ArtisanTheme.colors.textSecondary, style = MaterialTheme.typography.bodyMedium.tabularNumerals())
                 }
             }
         }
@@ -591,15 +604,16 @@ private fun PrimaryMetricCard(metric: MetricCardData, modifier: Modifier = Modif
             val fittedSize = minOf(32f, maxWidth.value / (metric.value.length.coerceAtLeast(4) * 0.65f * scale))
             Text(metric.value, maxLines = 1,
                 style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
-                    fontSize = androidx.compose.ui.unit.TextUnit(fittedSize, androidx.compose.ui.unit.TextUnitType.Sp)),
+                    fontFamily = ArtisanNumericFontFamily, fontWeight = FontWeight.Bold,
+                    fontSize = androidx.compose.ui.unit.TextUnit(fittedSize, androidx.compose.ui.unit.TextUnitType.Sp),
+                ).tabularNumerals(),
                 color = ArtisanTheme.colors.textPrimary)
         }
         metric.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall,
             color = ArtisanTheme.colors.textSecondary) }
         metric.trend?.let {
             Spacer(Modifier.height(ArtisanTheme.tokens.spacing.compact))
-            Text(it, style = MaterialTheme.typography.bodySmall, color = metric.trendColor)
+            Text(it, style = MaterialTheme.typography.bodySmall.tabularNumerals(), color = metric.trendColor)
         }
     }
 }
@@ -646,8 +660,14 @@ internal fun EventList(events: List<RoastEvent>) {
     }
     events.forEach { event ->
         Column(Modifier.fillMaxWidth().padding(vertical = ArtisanTheme.tokens.spacing.compact)) {
-            Text(elapsedLabel(event.elapsedMillis), color = ArtisanTheme.colors.accent,
-                style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace))
+            Text(
+                elapsedLabel(event.elapsedMillis),
+                color = ArtisanTheme.colors.accent,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = ArtisanNumericFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                ).tabularNumerals(),
+            )
             Text(event.displayLabel(), color = ArtisanTheme.colors.textPrimary,
                 style = MaterialTheme.typography.titleMedium)
             event.note?.takeIf { it != event.displayLabel() }?.let {

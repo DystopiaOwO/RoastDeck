@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
@@ -31,6 +30,7 @@ import uk.dystopiaowo.artisanmobile.roast.RoastSessionStatus
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanStatus
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanStatusKind
 import uk.dystopiaowo.roastdeck.ui.monitor.MonitorConnectionUiState
+import uk.dystopiaowo.roastdeck.ui.theme.ArtisanBrandFontFamily
 import uk.dystopiaowo.roastdeck.ui.theme.ArtisanTheme
 
 @Composable
@@ -64,7 +64,7 @@ fun HomeScreen(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge.copy(
-                            fontFamily = FontFamily.Serif, fontWeight = FontWeight.Medium,
+                            fontFamily = ArtisanBrandFontFamily, fontWeight = FontWeight.SemiBold,
                         ), color = colors.textPrimary)
                         Text(stringResource(R.string.home_studio), style = MaterialTheme.typography.labelMedium,
                             color = colors.textSecondary)
