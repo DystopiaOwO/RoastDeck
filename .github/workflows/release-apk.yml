@@ -1,0 +1,212 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v0.1.0). Leave empty to auto-generate a preview tag.'
+        required: false
+        type: string
+      create_release:
+        description: 'Create or update a GitHub Release for this tag'
+        required: false
+        default: true
+        type: boolean
+      prerelease:
+        description: 'Mark the GitHub Release as a pre-release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Make Gradle executable
+        run: chmod +x ./gradlew
+
+      - name: Resolve release metadata and signing mode
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          INPUT_CREATE_RELEASE: ${{ github.event.inputs.create_release }}
+          INPUT_PRERELEASE: ${{ github.event.inputs.prerelease }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            TAG="$GITHUB_REF_NAME"
+            SHOULD_RELEASE="true"
+            IS_PRERELEASE="false"
+            if [[ "$TAG" == *-* ]]; then
+              IS_PRERELEASE="true"
+            fi
+          else
+            if [ -n "$INPUT_TAG" ]; then
+              TAG="$INPUT_TAG"
+            else
+              VERSION_NAME="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
+              VERSION_NAME="${VERSION_NAME:-0.1.0}"
+              TAG="v${VERSION_NAME}-preview-${GITHUB_SHA::7}"
+            fi
+            SHOULD_RELEASE="${INPUT_CREATE_RELEASE:-true}"
+            IS_PRERELEASE="${INPUT_PRERELEASE:-false}"
+            if [[ "$TAG" == *-* ]]; then
+              IS_PRERELEASE="true"
+            fi
+          fi
+
+          if [[ ! "$TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "Invalid tag name: $TAG" >&2
+            exit 1
+          fi
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && \
+             [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && \
+             [ -n "$ANDROID_KEY_ALIAS" ] && \
+             [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            BUILD_MODE="release"
+            APK_NAME="roastdeck-${TAG}.apk"
+          else
+            BUILD_MODE="debug"
+            APK_NAME="roastdeck-${TAG}-debug.apk"
+          fi
+
+          {
+            echo "tag=${TAG}"
+            echo "build_mode=${BUILD_MODE}"
+            echo "apk_name=${APK_NAME}"
+            echo "should_release=${SHOULD_RELEASE}"
+            echo "is_prerelease=${IS_PRERELEASE}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Resolved tag=${TAG}, build_mode=${BUILD_MODE}, apk_name=${APK_NAME}, should_release=${SHOULD_RELEASE}, is_prerelease=${IS_PRERELEASE}"
+
+      - name: Run unit tests and lint
+        run: ./gradlew :artisan-core:test :artisan-android:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :artisan-android:lintDebug --max-workers=2 --no-daemon
+
+      - name: Build signed release APK
+        if: steps.meta.outputs.build_mode == 'release'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          APK_NAME: ${{ steps.meta.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYSTORE_PATH="$RUNNER_TEMP/roastdeck-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          ANDROID_KEYSTORE_PATH="$KEYSTORE_PATH" ./gradlew :app:assembleRelease --max-workers=2 --no-daemon
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/${APK_NAME}"
+
+      - name: Build fallback debug APK
+        if: steps.meta.outputs.build_mode == 'debug'
+        env:
+          APK_NAME: ${{ steps.meta.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug --max-workers=2 --no-daemon
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/${APK_NAME}"
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/roastdeck-release.jks"
+
+      - name: Generate SHA-256 checksum
+        env:
+          APK_NAME: ${{ steps.meta.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum "${APK_NAME}" > "${APK_NAME}.sha256"
+          cat "${APK_NAME}.sha256"
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: roastdeck-${{ steps.meta.outputs.tag }}-${{ steps.meta.outputs.build_mode }}-apk
+          path: dist/*
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          BUILD_MODE: ${{ steps.meta.outputs.build_mode }}
+          APK_NAME: ${{ steps.meta.outputs.apk_name }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          CHECKSUM="$(cat "dist/${APK_NAME}.sha256")"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+
+          if [ "$BUILD_MODE" = "release" ]; then
+            SIGNING_NOTE="Signed release APK (\`assembleRelease\`)."
+          else
+            SIGNING_NOTE="> **Note:** Release signing secrets (\`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_KEYSTORE_PASSWORD\`, \`ANDROID_KEY_ALIAS\`, \`ANDROID_KEY_PASSWORD\`) are not configured yet, so this release attaches a debug-signed APK (\`${APK_NAME}\`) for preview and sideload testing."
+          fi
+
+          cat > "$NOTES_FILE" <<EOF
+          ${SIGNING_NOTE}
+
+          ### Quick Install
+          1. Download \`${APK_NAME}\` on your Android device (Android 8.0 / API 26+).
+          2. Enable **Install unknown apps** when prompted and install the APK.
+          3. Pair your **OLOMO** roaster in Android Bluetooth settings (PIN: \`1234\`), then open RoastDeck to connect.
+
+          ### SHA-256 Checksum
+          \`\`\`text
+          ${CHECKSUM}
+          \`\`\`
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/${APK_NAME}" "dist/${APK_NAME}.sha256" --clobber
+            gh release edit "$TAG" --notes-file "$NOTES_FILE"
+          else
+            CREATE_ARGS=(
+              "$TAG"
+              "dist/${APK_NAME}"
+              "dist/${APK_NAME}.sha256"
+              --title "RoastDeck ${TAG}"
+              --notes-file "$NOTES_FILE"
+              --generate-notes
+            )
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              CREATE_ARGS+=(--target "$GITHUB_SHA")
+            fi
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              CREATE_ARGS+=(--prerelease)
+            fi
+            gh release create "${CREATE_ARGS[@]}"
+          fi
