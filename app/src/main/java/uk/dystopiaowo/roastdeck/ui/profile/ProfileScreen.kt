@@ -26,7 +26,9 @@ import uk.dystopiaowo.roastdeck.ui.components.ArtisanProfileRow
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanSection
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanStatus
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanStatusKind
+import uk.dystopiaowo.roastdeck.ui.components.ArtisanSurface
 import uk.dystopiaowo.roastdeck.ui.theme.ArtisanTheme
+import uk.dystopiaowo.roastdeck.ui.theme.RoastDeckFontLicenses
 import uk.dystopiaowo.roastdeck.ui.theme.ThemeMode
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanPage
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanPageHeader
@@ -101,6 +103,31 @@ fun ProfileScreen(
         if (state.failures.isNotEmpty()) {
             ArtisanSection("載入問題") {
                 state.failures.forEach { ArtisanStatus(it.source, ArtisanStatusKind.WARNING, it.error) }
+            }
+        }
+        ArtisanSection("開源授權") {
+            ArtisanSurface(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "RoastDeck · Apache License 2.0",
+                    color = ArtisanTheme.colors.textPrimary,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Spacer(Modifier.height(ArtisanTheme.tokens.spacing.compact))
+                RoastDeckFontLicenses.forEachIndexed { index, notice ->
+                    Text(
+                        text = "${notice.name} · ${notice.license}",
+                        color = ArtisanTheme.colors.textPrimary,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = notice.copyright,
+                        color = ArtisanTheme.colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (index < RoastDeckFontLicenses.lastIndex) {
+                        Spacer(Modifier.height(ArtisanTheme.tokens.spacing.compact))
+                    }
+                }
             }
         }
     }

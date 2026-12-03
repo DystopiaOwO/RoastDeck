@@ -36,6 +36,7 @@ import uk.dystopiaowo.roastdeck.ui.components.ArtisanStatusKind
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanSurface
 import uk.dystopiaowo.roastdeck.ui.theme.ArtisanColors
 import uk.dystopiaowo.roastdeck.ui.theme.ArtisanTheme
+import uk.dystopiaowo.roastdeck.ui.theme.tabularNumerals
 import java.util.Locale
 import kotlin.math.max
 
@@ -93,11 +94,11 @@ fun RoastChart(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("00:00", color = colors.textSecondary, style = MaterialTheme.typography.labelSmall)
+                Text("00:00", color = colors.textSecondary, style = MaterialTheme.typography.labelSmall.tabularNumerals())
                 Text(
                     elapsedLabel(model.elapsedMillis),
                     color = colors.textSecondary,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabularNumerals(),
                 )
             }
             Text(
@@ -118,7 +119,7 @@ private fun RoastChartLatestValues(
     Text(
         text = "目前值 · 經過 ${elapsedLabel(snapshot.elapsedMillis)}",
         color = colors.textSecondary,
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelMedium.tabularNumerals(),
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -131,7 +132,7 @@ private fun RoastChartLatestValues(
             Text(
                 text = "${series.label} ${value?.let { String.format(Locale.US, "%.1f", it) } ?: "—"}${series.unit?.let { " $it" }.orEmpty()}",
                 color = colors.textPrimary,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.tabularNumerals(),
             )
         }
     }

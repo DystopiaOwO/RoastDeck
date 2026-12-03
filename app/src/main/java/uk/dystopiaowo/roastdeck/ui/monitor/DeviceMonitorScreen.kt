@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import uk.dystopiaowo.artisanmobile.domain.BluetoothDeviceInfo
@@ -33,7 +32,9 @@ import uk.dystopiaowo.roastdeck.ui.components.ArtisanSection
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanStatus
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanStatusKind
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanSurface
+import uk.dystopiaowo.roastdeck.ui.theme.ArtisanNumericFontFamily
 import uk.dystopiaowo.roastdeck.ui.theme.ArtisanTheme
+import uk.dystopiaowo.roastdeck.ui.theme.tabularNumerals
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanPage
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanPageHeader
 import uk.dystopiaowo.roastdeck.ui.components.ArtisanOptionRow
@@ -89,7 +90,7 @@ fun DeviceMonitorScreen(
                     Text(it, color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
                 }
                 Text("最後更新 · ${state.lastUpdate}", color = colors.textSecondary,
-                    style = MaterialTheme.typography.bodySmall)
+                    style = MaterialTheme.typography.bodySmall.tabularNumerals())
             }
             ArtisanOptionRow("設定檔與顯示設定", onProfileManagement)
             ArtisanSection("裝置") {
@@ -230,13 +231,13 @@ private fun DeviceMetricCard(channel: MonitorChannelUiState, modifier: Modifier 
             Row(verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
                 Text(channel.value, maxLines = 1,
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = ArtisanNumericFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = androidx.compose.ui.unit.TextUnit(
                             fittedSize,
                             androidx.compose.ui.unit.TextUnitType.Sp,
                         ),
-                    ),
+                    ).tabularNumerals(),
                     color = ArtisanTheme.colors.textPrimary)
                 channel.unit?.let { unit ->
                     Text(" $unit", color = ArtisanTheme.colors.textSecondary,
@@ -245,6 +246,6 @@ private fun DeviceMetricCard(channel: MonitorChannelUiState, modifier: Modifier 
             }
         }
         Text("原始值：${channel.rawValue}", color = ArtisanTheme.colors.textSecondary,
-            style = MaterialTheme.typography.bodySmall)
+            style = MaterialTheme.typography.bodySmall.tabularNumerals())
     }
 }

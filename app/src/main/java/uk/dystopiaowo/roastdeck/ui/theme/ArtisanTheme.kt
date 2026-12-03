@@ -126,6 +126,7 @@ fun ArtisanTheme(
     }
     MaterialTheme(
         colorScheme = if (useDarkColors) DarkMaterialColors else LightMaterialColors,
+        typography = ArtisanMaterialTypography,
         content = {
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalArtisanColors provides colors,

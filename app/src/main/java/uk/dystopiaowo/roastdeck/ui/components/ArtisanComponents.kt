@@ -32,7 +32,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import uk.dystopiaowo.roastdeck.ui.theme.ArtisanNumericFontFamily
 import uk.dystopiaowo.roastdeck.ui.theme.ArtisanTheme
+import uk.dystopiaowo.roastdeck.ui.theme.tabularNumerals
 
 @Composable
 fun ArtisanSurface(
@@ -101,10 +103,10 @@ fun ArtisanMetric(
                 text = value,
                 color = colors.textPrimary,
                 style = MaterialTheme.typography.displaySmall.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = ArtisanNumericFontFamily,
                     fontSize = tokens.typography.metricValueSize,
                     fontWeight = FontWeight.Bold,
-                ),
+                ).tabularNumerals(),
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
             )
@@ -121,14 +123,18 @@ fun ArtisanMetric(
         }
         detail?.let {
             Spacer(modifier = Modifier.height(tokens.spacing.compact))
-            Text(text = it, color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = it,
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodyMedium.tabularNumerals(),
+            )
         }
         trend?.let {
             Spacer(modifier = Modifier.height(tokens.spacing.compact))
             Text(
                 text = it,
                 color = trendColor ?: colors.textSecondary,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.tabularNumerals(),
             )
         }
     }
@@ -306,7 +312,7 @@ fun ArtisanDebugValue(
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontFamily = FontFamily.Monospace,
                 fontSize = tokens.typography.debugValueSize,
-            ),
+            ).tabularNumerals(),
         )
     }
 }
