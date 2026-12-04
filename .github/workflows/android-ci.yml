@@ -29,6 +29,9 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x ./gradlew
 
+      - name: Check architecture boundaries
+        run: bash scripts/check-architecture-boundaries.sh
+
       - name: Test and lint reusable modules, test and build app
         run: ./gradlew :artisan-core:test :artisan-android:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:lintDebug :artisan-android:lintDebug
 
